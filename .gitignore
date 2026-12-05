@@ -1,0 +1,16 @@
+# Rust / Tauri build artifacts
+/src-tauri/target/
+/src-tauri/gen/
+**/*.rs.bk
+
+# Packaging artifacts
+/arch/pkg/
+/arch/src/
+*.pkg.tar.zst
+*.deb
+*.AppImage
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.log

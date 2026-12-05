@@ -1,0 +1,33 @@
+# Maintainer: Biwb21
+pkgname=daijiro-ink
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Editor Markdown minimalista inspirado no Apostrophe e Obsidian com a identidade visual do Daijiro Desk"
+arch=('x86_64')
+url="https://github.com/Biwb21/daijiro-ink"
+license=('GPL-3.0-only')
+depends=('gtk3' 'webkit2gtk-4.1')
+makedepends=('cargo' 'rust')
+
+build() {
+  cd "$startdir/.."
+  cargo build --release --locked --manifest-path src-tauri/Cargo.toml || \
+    cargo build --release --manifest-path src-tauri/Cargo.toml
+}
+
+package() {
+  cd "$startdir/.."
+  install -Dm755 "src-tauri/target/release/daijiro-ink" "$pkgdir/usr/bin/daijiro-ink"
+  install -Dm644 "src-tauri/icons/icon.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/daijiro-ink.png"
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/daijiro-ink.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Daijiro Ink
+Comment=Editor Markdown minimalista com a identidade visual do Daijiro Desk
+Exec=/usr/bin/daijiro-ink %F
+Icon=daijiro-ink
+Terminal=false
+Type=Application
+Categories=Office;TextEditor;Utility;
+MimeType=text/markdown;text/plain;
+DESKTOP
+}

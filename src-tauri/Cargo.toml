@@ -1,0 +1,27 @@
+[package]
+name = "daijiro-ink"
+version = "0.4.0"
+description = "Editor Markdown minimalista inspirado no Apostrophe e Obsidian com a identidade visual do Daijiro Desk"
+authors = ["Biwb21"]
+edition = "2021"
+license = "GPL-3.0-only"
+
+[lib]
+name = "daijiro_ink_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = "0.15"
+dirs = "6"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"

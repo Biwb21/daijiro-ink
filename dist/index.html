@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daijiro Ink</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Jersey+10&family=JetBrains+Mono:ital,wght@0,400;0,600;1,400&family=Pixelify+Sans:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&family=VT323&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="font-pixelify">
+  <div class="app-shell">
+    <!-- Subtle top-edge exit handle shown only on hover during Focus Mode -->
+    <div id="focus-exit-zone" class="focus-exit-zone">
+      <button id="btn-exit-focus" class="focus-exit-btn" title="Sair do Modo Foco (Esc ou Ctrl+Shift+F)">
+        Sair do Foco (Esc)
+      </button>
+    </div>
+    <!-- Top Bar -->
+    <header id="topbar" class="topbar">
+      <div class="topbar-group">
+        <button id="btn-sidebar" class="icon-btn" title="Abrir/fechar painel de pastas (Ctrl+B)">Pastas</button>
+        <button id="btn-graph" class="icon-btn" title="Visão de grafo das conexões [[nota]] (Ctrl+G)">Grafo</button>
+        <span class="topbar-sep"></span>
+        <button id="btn-new" class="icon-btn" title="Novo documento (Ctrl+N)">Novo</button>
+        <button id="btn-open" class="icon-btn" title="Abrir arquivo .md (Ctrl+O)">Abrir</button>
+        <button id="btn-save" class="icon-btn" title="Salvar (Ctrl+S)">Salvar</button>
+        <button id="btn-save-as" class="icon-btn" title="Salvar como (Ctrl+Shift+S)">Como</button>
+        <button id="btn-export" class="icon-btn" title="Exportar HTML (Ctrl+E)">HTML</button>
+      </div>
+
+      <div class="doc-title-wrap">
+        <span id="dirty-dot" class="dirty-dot" title="Alterações não salvas"></span>
+        <span id="doc-title" class="doc-title">sem-titulo.md</span>
+      </div>
+
+      <div class="topbar-group">
+        <div class="segmented" role="group" aria-label="Modo de visualização">
+          <button id="view-editor" class="seg-btn active" data-view="editor" title="Apenas editor (Ctrl+1)">Escrever</button>
+          <button id="view-split" class="seg-btn" data-view="split" title="Dividido (Ctrl+2)">Dividido</button>
+          <button id="view-preview" class="seg-btn" data-view="preview" title="Prévia Markdown (Ctrl+3)">Prévia</button>
+        </div>
+        <button id="btn-focus" class="icon-btn" title="Modo Foco: destaca só o parágrafo atual (Ctrl+Shift+F)">Foco</button>
+        <button id="btn-typewriter" class="icon-btn" title="Modo Centro: mantém a linha atual no meio da tela (Ctrl+Shift+T)">Centro</button>
+        <button id="btn-hemingway" class="icon-btn" title="Modo Hemingway: sem Backspace/Delete (Ctrl+Shift+H)">Hemingway</button>
+
+        <!-- Compact Expandable Font Picker -->
+        <div class="font-menu-wrap" id="font-menu-wrap">
+          <button id="btn-font-menu" class="icon-btn" title="Escolher fonte pixelada ou monoespaçada">
+            <span id="font-label">Pixelify</span> ▾
+          </button>
+          <div id="font-dropdown" class="font-dropdown hidden" role="menu">
+            <button class="font-option" data-font="pixelify" role="menuitem">
+              <span class="font-opt-name" style="font-family:'Pixelify Sans',monospace;">Pixelify Sans</span>
+              <span class="font-opt-tag">pixel suave</span>
+            </button>
+            <button class="font-option" data-font="vt323" role="menuitem">
+              <span class="font-opt-name" style="font-family:'VT323',monospace;font-size:17px;">VT323</span>
+              <span class="font-opt-tag">terminal</span>
+            </button>
+            <button class="font-option" data-font="dotgothic" role="menuitem">
+              <span class="font-opt-name" style="font-family:'DotGothic16',monospace;">DotGothic16</span>
+              <span class="font-opt-tag">gótico 8-bit</span>
+            </button>
+            <button class="font-option" data-font="jersey" role="menuitem">
+              <span class="font-opt-name" style="font-family:'Jersey 10',monospace;font-size:17px;">Jersey 10</span>
+              <span class="font-opt-tag">retrô leve</span>
+            </button>
+            <button class="font-option" data-font="silkscreen" role="menuitem">
+              <span class="font-opt-name" style="font-family:'Silkscreen',monospace;font-size:11px;">Silkscreen</span>
+              <span class="font-opt-tag">bloco nítido</span>
+            </button>
+            <button class="font-option" data-font="pressstart" role="menuitem">
+              <span class="font-opt-name" style="font-family:'Press Start 2P',monospace;font-size:9px;">Press Start</span>
+              <span class="font-opt-tag">arcade</span>
+            </button>
+            <div class="font-divider"></div>
+            <button class="font-option" data-font="mono" role="menuitem">
+              <span class="font-opt-name" style="font-family:'JetBrains Mono',monospace;font-size:12px;">JetBrains Mono</span>
+              <span class="font-opt-tag">mono limpa</span>
+            </button>
+          </div>
+        </div>
+
+        <button id="btn-sound" class="icon-btn active" title="Som 8-bit ao apertar Enter">♪</button>
+        <button id="btn-fullscreen" class="icon-btn" title="Tela cheia (F11)">⛶</button>
+      </div>
+    </header>
+
+    <!-- Main Container: Vault Sidebar + Editor/Preview Workspace -->
+    <div class="main-body">
+      <!-- Obsidian-style Collapsible Folder Sidebar -->
+      <aside id="vault-sidebar" class="vault-sidebar hidden" aria-label="Estrutura de pastas">
+        <div class="vault-header">
+          <span id="vault-name" class="vault-name" title="Pasta do cofre">Sem pasta aberta</span>
+          <div class="vault-actions">
+            <button id="btn-vault-open" class="mini-btn" title="Escolher pasta de notas (Cofre)">Pasta</button>
+            <button id="btn-vault-new-note" class="mini-btn" title="Criar nova nota .md na pasta">+Nota</button>
+            <button id="btn-vault-new-dir" class="mini-btn" title="Criar subpasta">+Dir</button>
+            <button id="btn-vault-refresh" class="mini-btn" title="Atualizar lista">↻</button>
+          </div>
+        </div>
+        <div class="vault-search-wrap">
+          <input id="vault-search" class="vault-search" type="text" placeholder="Filtrar notas..." />
+        </div>
+        <div id="vault-tree" class="vault-tree">
+          <div class="vault-empty">
+            Clique em <strong>Pasta</strong> acima para abrir uma pasta de notas estilo Obsidian.
+          </div>
+        </div>
+      </aside>
+
+      <!-- Editor / Preview Workspace -->
+      <main id="workspace" class="workspace view-editor">
+        <!-- Editor Pane -->
+        <section class="editor-pane" id="editor-pane">
+          <div class="editor-scroll" id="editor-scroll">
+            <div class="editor-stage" id="editor-stage">
+              <div id="focus-backdrop" class="focus-backdrop" aria-hidden="true"></div>
+              <div id="smooth-caret" class="smooth-caret" aria-hidden="true"></div>
+              <textarea
+                id="editor"
+                class="editor-textarea"
+                spellcheck="true"
+                placeholder="Comece a escrever em Markdown... Use [[Nome da Nota]] para conectar ideias."
+                aria-label="Editor Markdown"
+              ></textarea>
+            </div>
+          </div>
+        </section>
+
+        <!-- Live Markdown Preview Pane -->
+        <section class="preview-pane" id="preview-pane">
+          <div class="preview-scroll">
+            <article id="preview-content" class="preview-content"></article>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Graph View Overlay (Obsidian-style Connections Map) -->
+    <div id="graph-overlay" class="graph-overlay hidden" role="dialog" aria-label="Grafo de conexões entre notas">
+      <div class="graph-panel">
+        <div class="graph-header">
+          <div class="graph-title-group">
+            <span class="graph-title">Grafo de Conexões</span>
+            <span id="graph-stats" class="stat-mono">0 notas · 0 conexões</span>
+          </div>
+          <div class="graph-controls">
+            <span class="graph-hint">Use [[Nome da Nota]] para ligar notas · Clique no nó para abrir</span>
+            <button id="btn-graph-refresh" class="mini-btn" title="Recarregar grafo">↻</button>
+            <button id="btn-graph-close" class="mini-btn" title="Fechar grafo (Esc)">✕</button>
+          </div>
+        </div>
+        <div class="graph-canvas-wrap">
+          <canvas id="graph-canvas"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Discreet Status Bar with Exact Daijiro Icon -->
+    <footer id="statusbar" class="statusbar">
+      <div class="status-left">
+        <button id="daijiro-btn" class="daijiro-btn" title="Daijiro na escrivaninha (clique para fazer carinho)">
+          <img id="daijiro-img" src="daijiro-icon.png" alt="Daijiro" class="daijiro-img" />
+          <span id="daijiro-fx" class="daijiro-fx" aria-hidden="true"></span>
+        </button>
+        <span id="daijiro-mood" class="status-pill muted">Daijiro na escrivaninha</span>
+        <span id="pill-focus" class="status-pill badge hidden">FOCO</span>
+        <span id="pill-typewriter" class="status-pill badge hidden">CENTRO</span>
+        <span id="pill-hemingway" class="status-pill badge hidden">HEMINGWAY</span>
+      </div>
+
+      <div class="status-right">
+        <button id="btn-font-dec" class="mini-btn" title="Diminuir zoom (Ctrl+- ou Ctrl+Scroll)">A-</button>
+        <span id="stat-zoom" class="stat-mono zoom-label" title="Clique ou aperte Ctrl+0 para resetar o zoom">19px</span>
+        <button id="btn-font-inc" class="mini-btn" title="Aumentar zoom (Ctrl++ ou Ctrl+Scroll)">A+</button>
+        <span class="status-sep">·</span>
+        <span id="stat-words" class="stat-mono">0 palavras</span>
+        <span class="status-sep">·</span>
+        <span id="stat-chars" class="stat-mono">0 caract.</span>
+        <span class="status-sep">·</span>
+        <span id="stat-read" class="stat-mono">0 min</span>
+      </div>
+    </footer>
+
+    <!-- Subtle Toast -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <!-- Hidden file input fallback when opened in a regular browser -->
+  <input id="browser-file-input" type="file" accept=".md,.markdown,.txt" hidden />
+
+  <script src="sound.js"></script>
+  <script src="markdown.js"></script>
+  <script src="graph.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
