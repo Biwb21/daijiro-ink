@@ -1,6 +1,6 @@
 # Maintainer: Biwb21
 pkgname=daijiro-ink
-pkgver=0.4.0
+pkgver=0.6.0
 pkgrel=1
 pkgdesc="Editor Markdown minimalista inspirado no Apostrophe e Obsidian com a identidade visual do Daijiro Desk"
 arch=('x86_64')
