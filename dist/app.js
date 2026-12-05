@@ -45,11 +45,17 @@
   const btnFontInc = document.getElementById("btn-font-inc");
   const statZoom = document.getElementById("stat-zoom");
 
-  // Vault Sidebar Elements
+  // Vault Sidebar & Dockable Layout Elements
+  const mainBody = document.getElementById("main-body");
   const vaultSidebar = document.getElementById("vault-sidebar");
+  const sidebarResizer = document.getElementById("sidebar-resizer");
+  const splitResizer = document.getElementById("split-resizer");
+  const pomoLayout = document.getElementById("pomo-layout");
+  const pomoResizer = document.getElementById("pomo-resizer");
   const vaultNameEl = document.getElementById("vault-name");
   const vaultTreeEl = document.getElementById("vault-tree");
   const vaultSearch = document.getElementById("vault-search");
+  const btnVaultDock = document.getElementById("btn-vault-dock");
   const btnVaultOpen = document.getElementById("btn-vault-open");
   const btnVaultNewNote = document.getElementById("btn-vault-new-note");
   const btnVaultNewDir = document.getElementById("btn-vault-new-dir");
@@ -197,7 +203,7 @@
       state.focus_mode = Boolean(prefs.focus_mode);
       state.hemingway_mode = Boolean(prefs.hemingway_mode);
       state.typewriter_mode = Boolean(prefs.typewriter_mode);
-      state.view_mode = ["editor", "split", "preview"].includes(prefs.view_mode)
+      state.view_mode = ["editor", "split", "preview", "pomodoro"].includes(prefs.view_mode)
         ? prefs.view_mode
         : "editor";
       state.font_size = Math.min(36, Math.max(12, Number(prefs.font_size) || 19));
@@ -228,6 +234,7 @@
 
     btnSidebar.classList.toggle("active", state.sidebar_open);
     vaultSidebar.classList.toggle("hidden", !state.sidebar_open);
+    if (sidebarResizer) sidebarResizer.classList.toggle("hidden", !state.sidebar_open);
 
     Object.keys(FONTS).forEach((k) => document.body.classList.remove(`font-${k}`));
     document.body.classList.add(`font-${state.font_family}`);
@@ -239,9 +246,13 @@
     document.documentElement.style.setProperty("--editor-size", `${state.font_size}px`);
     statZoom.textContent = `${state.font_size}px`;
 
-    workspace.classList.remove("view-editor", "view-split", "view-preview");
+    workspace.classList.remove("view-editor", "view-split", "view-preview", "view-pomodoro");
     workspace.classList.add(`view-${state.view_mode}`);
     viewButtons.forEach((b) => b.classList.toggle("active", b.dataset.view === state.view_mode));
+
+    if (window.DaijiroPomodoro) {
+      window.DaijiroPomodoro.syncExternalBars();
+    }
 
     updateTitle();
     syncTextareaHeight();
@@ -456,7 +467,11 @@
   }
 
   function updateSmoothCaret(isActivelyTyping = false) {
-    if (state.view_mode === "preview" || document.activeElement !== editor) {
+    if (
+      state.view_mode === "preview" ||
+      state.view_mode === "pomodoro" ||
+      document.activeElement !== editor
+    ) {
       smoothCaret.classList.remove("visible", "idle");
       return;
     }
@@ -800,6 +815,7 @@
 
   async function openGraphView() {
     graphOverlay.classList.remove("hidden");
+    if (window.DaijiroPomodoro) window.DaijiroPomodoro.syncExternalBars();
     let data = null;
 
     if (invoke && state.vault_path) {
@@ -833,6 +849,7 @@
   function closeGraphView() {
     graphOverlay.classList.add("hidden");
     window.DaijiroGraph.stop();
+    if (window.DaijiroPomodoro) window.DaijiroPomodoro.syncExternalBars();
   }
 
   // ---------- Typing Zen Mode ----------
@@ -1058,6 +1075,23 @@
       return;
     }
 
+    if (
+      e.code === "Space" &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      state.view_mode === "pomodoro" &&
+      !state.focus_mode &&
+      graphOverlay.classList.contains("hidden")
+    ) {
+      const tag = document.activeElement ? document.activeElement.tagName : "";
+      if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "BUTTON") {
+        e.preventDefault();
+        if (window.DaijiroPomodoro) window.DaijiroPomodoro.toggle();
+        return;
+      }
+    }
+
     const mod = e.ctrlKey || e.metaKey;
     if (!mod) return;
     const key = e.key.toLowerCase();
@@ -1120,6 +1154,11 @@
       state.view_mode = "preview";
       applyUIState();
       scheduleSavePrefs();
+    } else if (key === "4") {
+      e.preventDefault();
+      state.view_mode = "pomodoro";
+      applyUIState();
+      scheduleSavePrefs();
     } else if (key === "=" || key === "+") {
       e.preventDefault();
       setZoom(state.font_size + 1, true);
@@ -1178,6 +1217,145 @@
   btnVaultNewDir.addEventListener("click", createVaultFolderPrompt);
   btnVaultRefresh.addEventListener("click", refreshVault);
   vaultSearch.addEventListener("input", renderVaultTree);
+
+  // ---------- Dockable & Resizable Workspace Layout ----------
+  const LAYOUT_KEY = "daijiro-ink-layout";
+  const layoutState = {
+    dockRight: false,
+    sidebarWidth: 264,
+    splitRatio: 50,
+    pomoRatio: 50,
+  };
+
+  function loadLayoutPrefs() {
+    try {
+      const raw = localStorage.getItem(LAYOUT_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      layoutState.dockRight = Boolean(parsed && parsed.dockRight);
+      layoutState.sidebarWidth = Math.min(480, Math.max(180, Number(parsed && parsed.sidebarWidth) || 264));
+      layoutState.splitRatio = Math.min(75, Math.max(25, Number(parsed && parsed.splitRatio) || 50));
+      layoutState.pomoRatio = Math.min(68, Math.max(32, Number(parsed && parsed.pomoRatio) || 50));
+    } catch (_) {}
+  }
+
+  function saveLayoutPrefs() {
+    try {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(layoutState));
+    } catch (_) {}
+  }
+
+  function applyLayoutPrefs() {
+    if (mainBody) mainBody.classList.toggle("dock-right", layoutState.dockRight);
+    document.documentElement.style.setProperty("--sidebar-width", `${layoutState.sidebarWidth}px`);
+    document.documentElement.style.setProperty("--split-left", `${layoutState.splitRatio}fr`);
+    document.documentElement.style.setProperty("--split-right", `${100 - layoutState.splitRatio}fr`);
+    document.documentElement.style.setProperty("--pomo-left", `${layoutState.pomoRatio}fr`);
+    document.documentElement.style.setProperty("--pomo-right", `${100 - layoutState.pomoRatio}fr`);
+  }
+
+  function updateCompactMode() {
+    if (!workspace) return;
+    workspace.classList.toggle("is-compact", workspace.clientWidth > 0 && workspace.clientWidth < 760);
+  }
+
+  function bindResizer(handleEl, onDrag, onReset) {
+    if (!handleEl) return;
+    handleEl.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      handleEl.classList.add("dragging");
+      document.body.style.cursor = workspace.classList.contains("is-compact") && handleEl === splitResizer
+        ? "row-resize"
+        : "col-resize";
+
+      const onMove = (ev) => onDrag(ev);
+      const onUp = () => {
+        handleEl.classList.remove("dragging");
+        document.body.style.cursor = "";
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        saveLayoutPrefs();
+        requestAnimationFrame(() => updateSmoothCaret(false));
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    });
+
+    handleEl.addEventListener("dblclick", () => {
+      onReset();
+      applyLayoutPrefs();
+      saveLayoutPrefs();
+      requestAnimationFrame(() => updateSmoothCaret(false));
+    });
+  }
+
+  if (btnVaultDock) {
+    btnVaultDock.addEventListener("click", () => {
+      layoutState.dockRight = !layoutState.dockRight;
+      applyLayoutPrefs();
+      saveLayoutPrefs();
+      showToast(layoutState.dockRight ? "Pastas acopladas à direita" : "Pastas acopladas à esquerda");
+    });
+  }
+
+  bindResizer(
+    sidebarResizer,
+    (ev) => {
+      if (!mainBody) return;
+      const rect = mainBody.getBoundingClientRect();
+      const raw = layoutState.dockRight ? rect.right - ev.clientX : ev.clientX - rect.left;
+      layoutState.sidebarWidth = Math.round(Math.min(480, Math.max(180, raw)));
+      applyLayoutPrefs();
+      updateCompactMode();
+    },
+    () => {
+      layoutState.sidebarWidth = 264;
+    }
+  );
+
+  bindResizer(
+    splitResizer,
+    (ev) => {
+      const panes = workspace.querySelector(".workspace-panes");
+      if (!panes) return;
+      const rect = panes.getBoundingClientRect();
+      if (workspace.classList.contains("is-compact")) {
+        const pct = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+        layoutState.splitRatio = Math.round(Math.min(75, Math.max(25, pct)));
+      } else {
+        const pct = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+        layoutState.splitRatio = Math.round(Math.min(75, Math.max(25, pct)));
+      }
+      applyLayoutPrefs();
+    },
+    () => {
+      layoutState.splitRatio = 50;
+    }
+  );
+
+  bindResizer(
+    pomoResizer,
+    (ev) => {
+      if (!pomoLayout) return;
+      const rect = pomoLayout.getBoundingClientRect();
+      const pct = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+      layoutState.pomoRatio = Math.round(Math.min(68, Math.max(32, pct)));
+      applyLayoutPrefs();
+    },
+    () => {
+      layoutState.pomoRatio = 50;
+    }
+  );
+
+  if (typeof ResizeObserver === "function" && workspace) {
+    new ResizeObserver(updateCompactMode).observe(workspace);
+  }
+  window.addEventListener("resize", updateCompactMode);
+
+  loadLayoutPrefs();
+  applyLayoutPrefs();
+  updateCompactMode();
 
   btnNew.addEventListener("click", newDocument);
   btnOpen.addEventListener("click", openDocument);
@@ -1245,6 +1423,37 @@
   // ---------- Bootstrap ----------
   async function boot() {
     window.DaijiroGraph.bindEvents(graphCanvas);
+    if (window.DaijiroPomodoro) {
+      window.DaijiroPomodoro.init({
+        getContext: () => ({
+          viewMode: state.view_mode,
+          focusMode: state.focus_mode,
+          graphOpen: !graphOverlay.classList.contains("hidden"),
+        }),
+        onOpenTab: () => {
+          if (!graphOverlay.classList.contains("hidden")) {
+            closeGraphView();
+          }
+          if (state.focus_mode) {
+            state.focus_mode = false;
+          }
+          state.view_mode = "pomodoro";
+          applyUIState();
+          scheduleSavePrefs();
+        },
+        onStart: () => {
+          window.DaijiroSound.playPomodoroStart();
+        },
+        onPhaseComplete: (_phase, message) => {
+          window.DaijiroSound.playPomodoroEnd();
+          daijiroBtn.classList.remove("hop");
+          void daijiroBtn.offsetWidth;
+          daijiroBtn.classList.add("hop");
+          triggerDaijiroFx("✦");
+          showToast(message);
+        },
+      });
+    }
     await loadInitialPrefs();
     if (state.vault_path) {
       await refreshVault();
