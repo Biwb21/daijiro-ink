@@ -1,6 +1,6 @@
 [package]
 name = "daijiro-ink"
-version = "0.6.0"
+version = "0.6.1"
 description = "Editor Markdown minimalista inspirado no Apostrophe e Obsidian com a identidade visual do Daijiro Desk"
 authors = ["Biwb21"]
 edition = "2021"

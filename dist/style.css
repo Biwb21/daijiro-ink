@@ -969,6 +969,10 @@ body.typing-zen .topbar:focus-within {
   white-space: pre-wrap;
   word-wrap: break-word;
   overflow-wrap: break-word;
+  word-break: normal;
+  line-break: after-white-space;
+  -webkit-line-break: after-white-space;
+  font-kerning: normal;
   padding: 0;
   border: 0;
   outline: none;
@@ -979,7 +983,8 @@ body.typing-zen .topbar:focus-within {
 .editor-textarea {
   position: relative;
   z-index: 2;
-  color: var(--cream);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
   caret-color: transparent;
   resize: none;
   overflow: hidden;
@@ -989,31 +994,28 @@ body.typing-zen .topbar:focus-within {
 
 .editor-textarea::placeholder {
   color: var(--muted);
+  -webkit-text-fill-color: var(--muted);
   opacity: 0.85;
 }
 
 .editor-textarea::selection {
   background: var(--selection-bg);
-  color: var(--cream-bright);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
 }
 
-/* Focus Mode */
+/* Single-Source-of-Truth Text Surface (Normal + Focus Mode) */
 .focus-backdrop {
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  color: transparent;
-  display: none;
-}
-
-body.focus-mode-on .focus-backdrop {
+  color: var(--cream);
   display: block;
 }
 
-body.focus-mode-on .editor-textarea {
-  color: transparent;
-  -webkit-text-fill-color: transparent;
+.caret-anchor {
+  display: inline;
 }
 
 .focus-dim {
@@ -1026,7 +1028,7 @@ body.focus-mode-on .editor-textarea {
   transition: color 180ms ease;
 }
 
-/* ---------- Smooth Gliding Caret ---------- */
+/* ---------- Smooth Gliding Caret (Measured directly on visible text surface) ---------- */
 .smooth-caret {
   position: absolute;
   top: 0;
@@ -1041,7 +1043,7 @@ body.focus-mode-on .editor-textarea {
   opacity: 0;
   will-change: transform, opacity;
   transition:
-    transform 70ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 68ms cubic-bezier(0.22, 1, 0.36, 1),
     height 100ms ease,
     opacity 150ms ease,
     box-shadow 180ms ease;

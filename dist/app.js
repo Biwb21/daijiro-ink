@@ -36,6 +36,7 @@
   // DOM Elements
   const editor = document.getElementById("editor");
   const editorScroll = document.getElementById("editor-scroll");
+  const editorStage = document.getElementById("editor-stage");
   const focusBackdrop = document.getElementById("focus-backdrop");
   const smoothCaret = document.getElementById("smooth-caret");
   const previewContent = document.getElementById("preview-content");
@@ -346,8 +347,8 @@
     }
 
     updateTitle();
-    syncTextareaHeight();
     renderFocusBackdrop();
+    syncTextareaHeight();
     renderPreview();
     requestAnimationFrame(() => updateSmoothCaret(false));
   }
@@ -418,7 +419,8 @@
   function syncTextareaHeight() {
     const prevScrollTop = editorScroll.scrollTop;
     editor.style.height = "auto";
-    const h = Math.max(editor.scrollHeight, window.innerHeight * 0.72);
+    focusBackdrop.style.height = "auto";
+    const h = Math.max(editor.scrollHeight, focusBackdrop.scrollHeight, window.innerHeight * 0.72);
     editor.style.height = `${h}px`;
     focusBackdrop.style.height = `${h}px`;
     editorScroll.scrollTop = prevScrollTop;
@@ -482,87 +484,100 @@
     }
   });
 
-  // ---------- Focus Mode Backdrop ----------
+  // ---------- Unified Visible Text Surface & Single-Source-of-Truth Smooth Caret ----------
   function escapeHtml(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
+  let caretAnchorEl = null;
+
+  function getCaretPos() {
+    return editor.selectionDirection === "backward"
+      ? editor.selectionStart || 0
+      : editor.selectionEnd || 0;
+  }
+
   function renderFocusBackdrop() {
-    if (!state.focus_mode) return;
     const text = editor.value;
-    const pos = editor.selectionStart || 0;
+    const pos = Math.min(text.length, Math.max(0, getCaretPos()));
+
+    const anchor = document.createElement("span");
+    anchor.className = "caret-anchor";
+    anchor.textContent = "\ufeff";
+    caretAnchorEl = anchor;
+
+    focusBackdrop.textContent = "";
+
+    if (!state.focus_mode) {
+      const before = text.slice(0, pos);
+      const after = text.slice(pos);
+      if (before) focusBackdrop.appendChild(document.createTextNode(before));
+      focusBackdrop.appendChild(anchor);
+      if (after) focusBackdrop.appendChild(document.createTextNode(after));
+      // Preserve trailing empty line height when text ends with newline
+      if (after.endsWith("\n")) {
+        focusBackdrop.appendChild(document.createTextNode("\u200b"));
+      }
+      return;
+    }
 
     let start = text.lastIndexOf("\n", pos - 1);
     start = start === -1 ? 0 : start + 1;
     let end = text.indexOf("\n", pos);
     if (end === -1) end = text.length;
 
-    const before = escapeHtml(text.slice(0, start));
-    const active = escapeHtml(text.slice(start, end));
-    const after = escapeHtml(text.slice(end));
+    const beforePara = text.slice(0, start);
+    const activeBefore = text.slice(start, pos);
+    const activeAfter = text.slice(pos, end);
+    const afterPara = text.slice(end);
 
-    focusBackdrop.innerHTML =
-      `<span class="focus-dim">${before}</span>` +
-      `<span class="focus-active">${active}</span>` +
-      `<span class="focus-dim">${after}\u200b</span>`;
+    if (beforePara) {
+      const dimBefore = document.createElement("span");
+      dimBefore.className = "focus-dim";
+      dimBefore.textContent = beforePara;
+      focusBackdrop.appendChild(dimBefore);
+    }
+
+    const activeSpan = document.createElement("span");
+    activeSpan.className = "focus-active";
+    if (activeBefore) activeSpan.appendChild(document.createTextNode(activeBefore));
+    activeSpan.appendChild(anchor);
+    if (activeAfter) activeSpan.appendChild(document.createTextNode(activeAfter));
+    focusBackdrop.appendChild(activeSpan);
+
+    const dimAfter = document.createElement("span");
+    dimAfter.className = "focus-dim";
+    dimAfter.textContent = afterPara + "\u200b";
+    focusBackdrop.appendChild(dimAfter);
   }
 
-  // ---------- Smooth Gliding Caret (FIX: exact glyph height, never taller than font) ----------
-  const mirror = document.createElement("div");
-  mirror.setAttribute("aria-hidden", "true");
-  mirror.style.position = "fixed";
-  mirror.style.visibility = "hidden";
-  mirror.style.top = "-9999px";
-  mirror.style.left = "-9999px";
-  mirror.style.whiteSpace = "pre-wrap";
-  mirror.style.wordWrap = "break-word";
-  mirror.style.overflowWrap = "break-word";
-  mirror.style.pointerEvents = "none";
-  document.body.appendChild(mirror);
-
-  const MIRROR_PROPS = [
-    "fontFamily",
-    "fontSize",
-    "fontWeight",
-    "fontStyle",
-    "letterSpacing",
-    "lineHeight",
-    "paddingTop",
-    "paddingRight",
-    "paddingBottom",
-    "paddingLeft",
-    "tabSize",
-    "boxSizing",
-  ];
-
   function getCaretCoordinates() {
-    const cs = window.getComputedStyle(editor);
-    MIRROR_PROPS.forEach((p) => {
-      mirror.style[p] = cs[p];
-    });
-    mirror.style.width = `${editor.clientWidth}px`;
-
-    const pos = editor.selectionEnd;
-    mirror.textContent = editor.value.slice(0, pos);
-
-    const marker = document.createElement("span");
-    marker.textContent = "A";
-    mirror.appendChild(marker);
+    if (!caretAnchorEl || !caretAnchorEl.isConnected) {
+      renderFocusBackdrop();
+    }
+    const cs = window.getComputedStyle(focusBackdrop);
+    const stageRect = editorStage.getBoundingClientRect();
+    const anchorRect = caretAnchorEl.getBoundingClientRect();
 
     const fontPx = parseFloat(cs.fontSize) || state.font_size;
-    // Match the actual rendered glyph height (0.94em), never taller than the font
     const caretH = Math.max(10, Math.round(fontPx * 0.94));
-    const markerH = marker.offsetHeight || fontPx;
-    const y = marker.offsetTop + Math.round((markerH - caretH) / 2);
+    const anchorH = anchorRect.height || fontPx;
 
-    return { x: marker.offsetLeft, y, height: caretH };
+    const rawX = anchorRect.left - stageRect.left;
+    const x = Math.min(Math.max(0, rawX), Math.max(0, stageRect.width - 2));
+    const y = anchorRect.top - stageRect.top + Math.round((anchorH - caretH) / 2);
+
+    return { x, y, height: caretH };
   }
 
   function updateSmoothCaret(isActivelyTyping = false) {
+    renderFocusBackdrop();
+
     if (
       state.view_mode === "preview" ||
       state.view_mode === "pomodoro" ||
-      document.activeElement !== editor
+      document.activeElement !== editor ||
+      editor.selectionStart !== editor.selectionEnd
     ) {
       smoothCaret.classList.remove("visible", "idle");
       return;
@@ -1112,9 +1127,9 @@
   editor.addEventListener("input", () => {
     state.dirty = true;
     updateTitle();
+    renderFocusBackdrop();
     syncTextareaHeight();
     updateStats();
-    renderFocusBackdrop();
     renderPreview();
     enterTypingZen();
     daijiroOnType();
@@ -1124,14 +1139,23 @@
     requestAnimationFrame(() => updateSmoothCaret(true));
   });
 
-  ["click", "keyup", "focus", "select"].forEach((ev) => {
+  ["click", "keyup", "focus", "select", "mouseup", "compositionupdate", "compositionend"].forEach((ev) => {
     editor.addEventListener(ev, () => {
       renderFocusBackdrop();
-      requestAnimationFrame(() => updateSmoothCaret(ev === "keyup"));
+      requestAnimationFrame(() => updateSmoothCaret(ev === "keyup" || ev === "compositionupdate"));
     });
   });
 
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      renderFocusBackdrop();
+      syncTextareaHeight();
+      requestAnimationFrame(() => updateSmoothCaret(false));
+    });
+  }
+
   editor.addEventListener("blur", () => {
+    clearTimeout(caretIdleTimer);
     smoothCaret.classList.remove("visible", "idle");
   });
 
