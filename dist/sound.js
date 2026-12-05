@@ -55,6 +55,17 @@ window.DaijiroSound = (() => {
     playBlock() {
       if (!enabled) return;
       playTone(196.0, 0.0, 0.06, "square", 0.03);
+    },
+    playPomodoroStart() {
+      if (!enabled) return;
+      playTone(440.0, 0.0, 0.06, "triangle", 0.05);
+      playTone(587.33, 0.055, 0.09, "triangle", 0.06);
+    },
+    playPomodoroEnd() {
+      if (!enabled) return;
+      playTone(523.25, 0.0, 0.09, "triangle", 0.06);
+      playTone(659.25, 0.09, 0.09, "triangle", 0.06);
+      playTone(783.99, 0.18, 0.18, "triangle", 0.07);
     }
   };
 })();
