@@ -62,6 +62,7 @@ window.DaijiroPomodoro = (() => {
     getContext: () => ({ viewMode: "editor", focusMode: false, graphOpen: false }),
     onOpenTab: () => {},
     onStart: () => {},
+    onStateChange: () => {},
     onPhaseComplete: () => {},
   };
 
@@ -197,6 +198,7 @@ window.DaijiroPomodoro = (() => {
       startInterval();
       hooks.onStart(nextPhase);
     }
+    hooks.onStateChange(state.phase, state.status === "running");
     render();
   }
 
@@ -205,6 +207,7 @@ window.DaijiroPomodoro = (() => {
       state.remainingMs = Math.max(0, state.endAt - Date.now());
       state.status = "paused";
       stopInterval();
+      hooks.onStateChange(state.phase, false);
       render();
       return;
     }
@@ -217,6 +220,7 @@ window.DaijiroPomodoro = (() => {
     state.endAt = Date.now() + state.remainingMs;
     startInterval();
     hooks.onStart(state.phase);
+    hooks.onStateChange(state.phase, true);
     render();
   }
 
@@ -225,6 +229,7 @@ window.DaijiroPomodoro = (() => {
     state.status = "idle";
     state.totalMs = state.durations[state.phase] * 60 * 1000;
     state.remainingMs = state.totalMs;
+    hooks.onStateChange(state.phase, false);
     render();
   }
 
@@ -504,17 +509,17 @@ window.DaijiroPomodoro = (() => {
 
     if (state.status === "running") {
       subtitleEl.textContent = `termina às ${formatClockEnd(state.endAt)}`;
-      statusBadgeEl.textContent = "ATIVO";
+      statusBadgeEl.textContent = "Ativo";
       statusBadgeEl.className = "pomo-status-badge running";
       toggleBtn.textContent = "⏸ Pausar";
     } else if (state.status === "paused") {
       subtitleEl.textContent = "pausado";
-      statusBadgeEl.textContent = "PAUSADO";
+      statusBadgeEl.textContent = "Pausado";
       statusBadgeEl.className = "pomo-status-badge paused";
       toggleBtn.textContent = "▶ Retomar";
     } else {
       subtitleEl.textContent = `${state.durations[state.phase]} min · pronto`;
-      statusBadgeEl.textContent = "PRONTO";
+      statusBadgeEl.textContent = "Pronto";
       statusBadgeEl.className = "pomo-status-badge";
       toggleBtn.textContent = "▶ Iniciar";
     }

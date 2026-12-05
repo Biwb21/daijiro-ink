@@ -44,13 +44,38 @@ window.DaijiroSound = (() => {
     },
     playEnter() {
       if (!enabled) return;
-      playTone(523.25, 0.0, 0.055, "square", 0.045);
-      playTone(783.99, 0.045, 0.095, "triangle", 0.07);
+      playTone(523.25, 0.0, 0.055, "square", 0.04);
+      playTone(783.99, 0.045, 0.09, "triangle", 0.065);
     },
     playPet() {
       if (!enabled) return;
-      playTone(659.25, 0.0, 0.06, "triangle", 0.055);
-      playTone(880.0, 0.055, 0.09, "triangle", 0.055);
+      // Soft warm purr-chime
+      playTone(587.33, 0.0, 0.065, "triangle", 0.048);
+      playTone(783.99, 0.055, 0.075, "triangle", 0.05);
+      playTone(1046.5, 0.115, 0.11, "sine", 0.045);
+    },
+    playSip() {
+      if (!enabled) return;
+      playTone(392.0, 0.0, 0.06, "sine", 0.04);
+      playTone(523.25, 0.07, 0.08, "triangle", 0.045);
+    },
+    playSnack() {
+      if (!enabled) return;
+      playTone(523.25, 0.0, 0.045, "triangle", 0.05);
+      playTone(659.25, 0.06, 0.045, "triangle", 0.05);
+      playTone(783.99, 0.12, 0.09, "triangle", 0.055);
+    },
+    playSave() {
+      if (!enabled) return;
+      playTone(587.33, 0.0, 0.05, "triangle", 0.04);
+      playTone(880.0, 0.05, 0.1, "triangle", 0.045);
+    },
+    playMilestone() {
+      if (!enabled) return;
+      playTone(523.25, 0.0, 0.08, "triangle", 0.045);
+      playTone(659.25, 0.08, 0.08, "triangle", 0.05);
+      playTone(783.99, 0.16, 0.08, "triangle", 0.055);
+      playTone(1046.5, 0.24, 0.16, "sine", 0.055);
     },
     playBlock() {
       if (!enabled) return;
@@ -66,6 +91,6 @@ window.DaijiroSound = (() => {
       playTone(523.25, 0.0, 0.09, "triangle", 0.06);
       playTone(659.25, 0.09, 0.09, "triangle", 0.06);
       playTone(783.99, 0.18, 0.18, "triangle", 0.07);
-    }
+    },
   };
 })();

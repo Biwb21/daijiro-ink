@@ -6,58 +6,159 @@
   <title>Daijiro Ink</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Jersey+10&family=JetBrains+Mono:ital,wght@0,400;0,600;1,400&family=Pixelify+Sans:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&family=VT323&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Inter:ital,wght@0,400;0,500;0,600;1,400&family=Jersey+10&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400&family=Pixelify+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&family=VT323&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body class="font-pixelify">
+<body class="font-literata theme-charcoal">
   <div class="app-shell">
     <!-- Subtle top-edge exit handle shown only on hover during Focus Mode -->
     <div id="focus-exit-zone" class="focus-exit-zone">
       <button id="btn-exit-focus" class="focus-exit-btn" title="Sair do Modo Foco (Esc ou Ctrl+Shift+F)">
-        Sair do Foco (Esc)
+        Sair do Foco <kbd>Esc</kbd>
       </button>
     </div>
-    <!-- Top Bar -->
+
+    <!-- Clean, Spacious Top Bar -->
     <header id="topbar" class="topbar">
-      <div class="topbar-group">
-        <button id="btn-sidebar" class="icon-btn" title="Abrir/fechar painel de pastas (Ctrl+B)">Pastas</button>
-        <button id="btn-graph" class="icon-btn" title="Visão de grafo das conexões [[nota]] (Ctrl+G)">Grafo</button>
+      <!-- Left: Navigation, File Menu & Document Title -->
+      <div class="topbar-group topbar-left">
+        <button id="btn-sidebar" class="icon-btn" title="Abrir ou fechar painel de pastas (Ctrl+B)">
+          <svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5v-7Z"/>
+          </svg>
+          <span>Pastas</span>
+        </button>
+
+        <button id="btn-graph" class="icon-btn" title="Mapa de conexões [[nota]] (Ctrl+G)">
+          <svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="4" cy="4.5" r="1.8"/>
+            <circle cx="12" cy="4.5" r="1.8"/>
+            <circle cx="8" cy="12" r="1.8"/>
+            <path d="M5.5 5.4 7.1 10.4M10.5 5.4 8.9 10.4M5.8 4.5h4.4"/>
+          </svg>
+          <span>Grafo</span>
+        </button>
+
+        <!-- File Dropdown -->
+        <div class="menu-wrap" id="file-menu-wrap">
+          <button id="btn-file-menu" class="icon-btn" title="Ações de arquivo (Novo, Abrir, Salvar, Exportar)" aria-haspopup="menu" aria-expanded="false">
+            <svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 2.5h5.5L13 6v7.5A1.5 1.5 0 0 1 11.5 15h-7A1.5 1.5 0 0 1 3 13.5V4A1.5 1.5 0 0 1 4.5 2.5Z"/>
+              <path d="M9.5 2.5V6H13"/>
+            </svg>
+            <span>Arquivo</span>
+            <span class="caret-down" aria-hidden="true">▾</span>
+          </button>
+
+          <div id="file-dropdown" class="dropdown-panel hidden" role="menu">
+            <button id="btn-new" class="dropdown-item" role="menuitem">
+              <span class="dropdown-label">Novo documento</span>
+              <kbd class="dropdown-kbd">Ctrl+N</kbd>
+            </button>
+            <button id="btn-open" class="dropdown-item" role="menuitem">
+              <span class="dropdown-label">Abrir arquivo .md</span>
+              <kbd class="dropdown-kbd">Ctrl+O</kbd>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button id="btn-save" class="dropdown-item" role="menuitem">
+              <span class="dropdown-label">Salvar</span>
+              <kbd class="dropdown-kbd">Ctrl+S</kbd>
+            </button>
+            <button id="btn-save-as" class="dropdown-item" role="menuitem">
+              <span class="dropdown-label">Salvar como…</span>
+              <kbd class="dropdown-kbd">Ctrl+Shift+S</kbd>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button id="btn-export" class="dropdown-item" role="menuitem">
+              <span class="dropdown-label">Exportar página HTML</span>
+              <kbd class="dropdown-kbd">Ctrl+E</kbd>
+            </button>
+          </div>
+        </div>
+
         <span class="topbar-sep"></span>
-        <button id="btn-new" class="icon-btn" title="Novo documento (Ctrl+N)">Novo</button>
-        <button id="btn-open" class="icon-btn" title="Abrir arquivo .md (Ctrl+O)">Abrir</button>
-        <button id="btn-save" class="icon-btn" title="Salvar (Ctrl+S)">Salvar</button>
-        <button id="btn-save-as" class="icon-btn" title="Salvar como (Ctrl+Shift+S)">Como</button>
-        <button id="btn-export" class="icon-btn" title="Exportar HTML (Ctrl+E)">HTML</button>
+
+        <button id="doc-title-btn" class="doc-title-wrap" title="Clique para salvar (Ctrl+S)">
+          <span id="dirty-dot" class="dirty-dot" title="Alterações não salvas"></span>
+          <span id="doc-title" class="doc-title">sem-titulo.md</span>
+        </button>
       </div>
 
-      <div class="doc-title-wrap">
-        <span id="dirty-dot" class="dirty-dot" title="Alterações não salvas"></span>
-        <span id="doc-title" class="doc-title">sem-titulo.md</span>
-      </div>
-
-      <div class="topbar-group">
+      <!-- Center: View Mode Segmented Switcher -->
+      <div class="topbar-group topbar-center">
         <div class="segmented" role="group" aria-label="Modo de visualização">
           <button id="view-editor" class="seg-btn active" data-view="editor" title="Apenas editor (Ctrl+1)">Escrever</button>
-          <button id="view-split" class="seg-btn" data-view="split" title="Dividido (Ctrl+2)">Dividido</button>
-          <button id="view-preview" class="seg-btn" data-view="preview" title="Prévia Markdown (Ctrl+3)">Prévia</button>
-          <button id="view-pomodoro" class="seg-btn" data-view="pomodoro" title="Timer Pomodoro (Ctrl+4)">Pomodoro</button>
+          <button id="view-split" class="seg-btn" data-view="split" title="Editor + Prévia lado a lado (Ctrl+2)">Dividido</button>
+          <button id="view-preview" class="seg-btn" data-view="preview" title="Prévia formatada (Ctrl+3)">Prévia</button>
+          <button id="view-pomodoro" class="seg-btn" data-view="pomodoro" title="Timer Pomodoro e blocos de tempo (Ctrl+4)">Pomodoro</button>
         </div>
-        <button id="btn-focus" class="icon-btn" title="Modo Foco: destaca só o parágrafo atual (Ctrl+Shift+F)">Foco</button>
-        <button id="btn-typewriter" class="icon-btn" title="Modo Centro: mantém a linha atual no meio da tela (Ctrl+Shift+T)">Centro</button>
-        <button id="btn-hemingway" class="icon-btn" title="Modo Hemingway: sem Backspace/Delete (Ctrl+Shift+H)">Hemingway</button>
+      </div>
 
-        <!-- Compact Expandable Font Picker -->
-        <div class="font-menu-wrap" id="font-menu-wrap">
-          <button id="btn-font-menu" class="icon-btn" title="Escolher fonte pixelada ou monoespaçada">
-            <span id="font-label">Pixelify</span> ▾
+      <!-- Right: Focus, Writing Modes, Typography, Theme & Window -->
+      <div class="topbar-group topbar-right">
+        <button id="btn-focus" class="icon-btn" title="Modo Foco: destaca só o parágrafo atual (Ctrl+Shift+F)">
+          <svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <circle cx="8" cy="8" r="2"/>
+          </svg>
+          <span>Foco</span>
+        </button>
+
+        <!-- Writing Modes Dropdown (Centro + Hemingway) -->
+        <div class="menu-wrap" id="modes-menu-wrap">
+          <button id="btn-modes-menu" class="icon-btn" title="Modos auxiliares de escrita" aria-haspopup="menu" aria-expanded="false">
+            <span>Modos</span>
+            <span id="modes-active-dot" class="inline-dot hidden" aria-hidden="true"></span>
+            <span class="caret-down" aria-hidden="true">▾</span>
           </button>
-          <div id="font-dropdown" class="font-dropdown hidden" role="menu">
+
+          <div id="modes-dropdown" class="dropdown-panel dropdown-wide hidden" role="menu">
+            <button id="btn-typewriter" class="dropdown-item mode-item" role="menuitemcheckbox" aria-checked="false">
+              <div class="dropdown-item-text">
+                <span class="dropdown-label">Modo Centro</span>
+                <span class="dropdown-desc">Mantém a linha atual no meio da tela</span>
+              </div>
+              <kbd class="dropdown-kbd">Ctrl+Shift+T</kbd>
+            </button>
+            <button id="btn-hemingway" class="dropdown-item mode-item" role="menuitemcheckbox" aria-checked="false">
+              <div class="dropdown-item-text">
+                <span class="dropdown-label">Modo Hemingway</span>
+                <span class="dropdown-desc">Bloqueia apagar para escrever sem travar</span>
+              </div>
+              <kbd class="dropdown-kbd">Ctrl+Shift+H</kbd>
+            </button>
+          </div>
+        </div>
+
+        <!-- Expandable Font Picker -->
+        <div class="menu-wrap" id="font-menu-wrap">
+          <button id="btn-font-menu" class="icon-btn" title="Escolher fonte do texto" aria-haspopup="menu" aria-expanded="false">
+            <span id="font-label">Literata</span>
+            <span class="caret-down" aria-hidden="true">▾</span>
+          </button>
+          <div id="font-dropdown" class="dropdown-panel font-dropdown hidden" role="menu">
+            <div class="dropdown-section-label">Leitura &amp; Conforto</div>
+            <button class="font-option" data-font="literata" role="menuitem">
+              <span class="font-opt-name" style="font-family:'Literata',Georgia,serif;">Literata</span>
+              <span class="font-opt-tag">serifa suave</span>
+            </button>
+            <button class="font-option" data-font="inter" role="menuitem">
+              <span class="font-opt-name" style="font-family:'Inter',system-ui,sans-serif;">Inter</span>
+              <span class="font-opt-tag">sans limpa</span>
+            </button>
+            <button class="font-option" data-font="mono" role="menuitem">
+              <span class="font-opt-name" style="font-family:'JetBrains Mono',monospace;font-size:13px;">JetBrains Mono</span>
+              <span class="font-opt-tag">mono limpa</span>
+            </button>
+
+            <div class="dropdown-divider"></div>
+            <div class="dropdown-section-label">Pixeladas · Daijiro Desk</div>
             <button class="font-option" data-font="pixelify" role="menuitem">
               <span class="font-opt-name" style="font-family:'Pixelify Sans',monospace;">Pixelify Sans</span>
               <span class="font-opt-tag">pixel suave</span>
             </button>
             <button class="font-option" data-font="vt323" role="menuitem">
-              <span class="font-opt-name" style="font-family:'VT323',monospace;font-size:17px;">VT323</span>
+              <span class="font-opt-name" style="font-family:'VT323',monospace;font-size:18px;">VT323</span>
               <span class="font-opt-tag">terminal</span>
             </button>
             <button class="font-option" data-font="dotgothic" role="menuitem">
@@ -65,27 +166,41 @@
               <span class="font-opt-tag">gótico 8-bit</span>
             </button>
             <button class="font-option" data-font="jersey" role="menuitem">
-              <span class="font-opt-name" style="font-family:'Jersey 10',monospace;font-size:17px;">Jersey 10</span>
+              <span class="font-opt-name" style="font-family:'Jersey 10',monospace;font-size:18px;">Jersey 10</span>
               <span class="font-opt-tag">retrô leve</span>
             </button>
             <button class="font-option" data-font="silkscreen" role="menuitem">
-              <span class="font-opt-name" style="font-family:'Silkscreen',monospace;font-size:11px;">Silkscreen</span>
+              <span class="font-opt-name" style="font-family:'Silkscreen',monospace;font-size:11.5px;">Silkscreen</span>
               <span class="font-opt-tag">bloco nítido</span>
             </button>
             <button class="font-option" data-font="pressstart" role="menuitem">
-              <span class="font-opt-name" style="font-family:'Press Start 2P',monospace;font-size:9px;">Press Start</span>
+              <span class="font-opt-name" style="font-family:'Press Start 2P',monospace;font-size:9.5px;">Press Start</span>
               <span class="font-opt-tag">arcade</span>
-            </button>
-            <div class="font-divider"></div>
-            <button class="font-option" data-font="mono" role="menuitem">
-              <span class="font-opt-name" style="font-family:'JetBrains Mono',monospace;font-size:12px;">JetBrains Mono</span>
-              <span class="font-opt-tag">mono limpa</span>
             </button>
           </div>
         </div>
 
-        <button id="btn-sound" class="icon-btn active" title="Som 8-bit ao apertar Enter">♪</button>
-        <button id="btn-fullscreen" class="icon-btn" title="Tela cheia (F11)">⛶</button>
+        <span class="topbar-sep"></span>
+
+        <button id="btn-theme" class="icon-btn icon-only" title="Alternar tema de leitura (Carvão / Papel / Meia-noite)" aria-label="Alternar tema">
+          <svg id="theme-ico" class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3Z"/>
+          </svg>
+        </button>
+
+        <button id="btn-sound" class="icon-btn icon-only active" title="Som 8-bit suave ao escrever e interagir" aria-label="Alternar som">
+          <svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6.5 12V4.5l7-1.5v7.5"/>
+            <circle cx="4.8" cy="12.2" r="1.7"/>
+            <circle cx="11.8" cy="10.7" r="1.7"/>
+          </svg>
+        </button>
+
+        <button id="btn-fullscreen" class="icon-btn icon-only" title="Tela cheia (F11)" aria-label="Tela cheia">
+          <svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -120,18 +235,22 @@
             <button id="btn-vault-dock" class="mini-btn" title="Acoplar painel à esquerda ou direita">⇄</button>
           </div>
           <div class="vault-actions">
-            <button id="btn-vault-open" class="mini-btn" title="Escolher pasta de notas (Cofre)">Pasta</button>
-            <button id="btn-vault-new-note" class="mini-btn" title="Criar nova nota .md na pasta">+Nota</button>
-            <button id="btn-vault-new-dir" class="mini-btn" title="Criar subpasta">+Dir</button>
+            <button id="btn-vault-open" class="mini-btn" title="Escolher pasta de notas (Cofre)">Abrir pasta</button>
+            <button id="btn-vault-new-note" class="mini-btn" title="Criar nova nota .md na pasta">+ Nota</button>
+            <button id="btn-vault-new-dir" class="mini-btn" title="Criar subpasta">+ Pasta</button>
             <button id="btn-vault-refresh" class="mini-btn" title="Atualizar lista">↻</button>
           </div>
         </div>
         <div class="vault-search-wrap">
+          <svg class="search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <circle cx="7.2" cy="7.2" r="4.5"/>
+            <path d="m10.7 10.7 2.8 2.8"/>
+          </svg>
           <input id="vault-search" class="vault-search" type="text" placeholder="Filtrar notas..." />
         </div>
         <div id="vault-tree" class="vault-tree">
           <div class="vault-empty">
-            Clique em <strong>Pasta</strong> acima para abrir uma pasta de notas estilo Obsidian.
+            Clique em <strong>Abrir pasta</strong> acima para organizar suas notas em pastas estilo Obsidian.
           </div>
         </div>
       </aside>
@@ -172,8 +291,8 @@
               <div id="pomo-card" class="pomo-card">
                 <div class="pomo-header">
                   <div class="pomo-title-wrap">
-                    <span class="pomo-title">POMODORO</span>
-                    <span id="pomo-status-badge" class="pomo-status-badge">PRONTO</span>
+                    <span class="pomo-title">Pomodoro</span>
+                    <span id="pomo-status-badge" class="pomo-status-badge">Pronto</span>
                   </div>
                   <div class="pomo-cycle-wrap" title="Ciclos até a pausa longa">
                     <div id="pomo-cycle-dots" class="pomo-cycle-dots" aria-hidden="true">
@@ -235,7 +354,7 @@
                   </div>
 
                   <div class="pomo-stepper-group">
-                    <span class="pomo-stepper-label">Curta</span>
+                    <span class="pomo-stepper-label">Pausa curta</span>
                     <div class="pomo-stepper">
                       <button type="button" class="pomo-step-btn" data-step-phase="short" data-step="-1" aria-label="Diminuir pausa curta">−</button>
                       <input id="pomo-input-short" type="number" min="1" max="60" value="5" aria-label="Minutos de pausa curta" />
@@ -245,7 +364,7 @@
                   </div>
 
                   <div class="pomo-stepper-group">
-                    <span class="pomo-stepper-label">Longa</span>
+                    <span class="pomo-stepper-label">Pausa longa</span>
                     <div class="pomo-stepper">
                       <button type="button" class="pomo-step-btn" data-step-phase="long" data-step="-1" aria-label="Diminuir pausa longa">−</button>
                       <input id="pomo-input-long" type="number" min="1" max="90" value="15" aria-label="Minutos de pausa longa" />
@@ -260,7 +379,7 @@
                     <input id="pomo-auto-start" type="checkbox" />
                     <span>Auto-iniciar próxima fase</span>
                   </label>
-                  <span class="pomo-kbd-hint">Espaço: iniciar/pausar</span>
+                  <span class="pomo-kbd-hint">Espaço: iniciar / pausar</span>
                 </div>
               </div>
 
@@ -270,7 +389,7 @@
               <div id="pomo-planner-card" class="pomo-planner-card">
                 <div class="pomo-header">
                   <div class="pomo-title-wrap">
-                    <span class="pomo-title">BLOCOS DE TEMPO</span>
+                    <span class="pomo-title">Blocos de tempo</span>
                     <span id="pomo-list-summary" class="stat-mono pomo-list-summary">4 blocos · 80 min</span>
                   </div>
                   <div class="pomo-planner-actions">
@@ -280,7 +399,7 @@
                 </div>
 
                 <p class="pomo-planner-desc">
-                  Escreva suas etapas e divida o tempo em minutos. Edite direto na linha ou clique em <strong>▶</strong> para focar no bloco.
+                  Divida sua escrita em etapas confortáveis. Edite direto na linha ou clique em <strong>▶</strong> para focar no bloco.
                 </p>
 
                 <div id="pomo-task-list" class="pomo-task-list" role="list"></div>
@@ -329,7 +448,7 @@
             <span id="graph-stats" class="stat-mono">0 notas · 0 conexões</span>
           </div>
           <div class="graph-controls">
-            <span class="graph-hint">Use [[Nome da Nota]] para ligar notas · Clique no nó para abrir</span>
+            <span class="graph-hint">Use [[Nome da Nota]] para conectar · Clique no nó para abrir</span>
             <button id="btn-graph-refresh" class="mini-btn" title="Recarregar grafo">↻</button>
             <button id="btn-graph-close" class="mini-btn" title="Fechar grafo (Esc)">✕</button>
           </div>
@@ -359,23 +478,62 @@
       </div>
     </div>
 
-    <!-- Discreet Status Bar with Exact Daijiro Icon -->
+    <!-- Interactive Daijiro Companion Popover -->
+    <div id="daijiro-popover" class="daijiro-popover hidden" role="dialog" aria-label="Cantinho do Daijiro">
+      <div class="daijiro-pop-header">
+        <div>
+          <div class="daijiro-pop-title">Daijiro</div>
+          <div id="daijiro-card-mood" class="daijiro-pop-mood">Daijiro na escrivaninha</div>
+        </div>
+        <button id="btn-daijiro-close" class="mini-btn" title="Fechar">✕</button>
+      </div>
+      <div class="daijiro-stage-wrap">
+        <canvas id="daijiro-stage-canvas" class="daijiro-stage-canvas" width="32" height="32"></canvas>
+      </div>
+      <div class="daijiro-pop-actions">
+        <button id="btn-daijiro-pet" class="daijiro-action-btn" type="button">
+          <span>♡</span> Carinho
+        </button>
+        <button id="btn-daijiro-sip" class="daijiro-action-btn" type="button">
+          <span>☕</span> Café
+        </button>
+        <button id="btn-daijiro-snack" class="daijiro-action-btn" type="button">
+          <span>🐟</span> Petisco
+        </button>
+      </div>
+      <div class="daijiro-pop-footer">
+        <span id="daijiro-pet-count" class="stat-mono">0 carinhos</span>
+        <span class="daijiro-pop-tip">Clique nele a qualquer hora</span>
+      </div>
+    </div>
+
+    <!-- Cozy Status Bar with Living Animated Daijiro -->
     <footer id="statusbar" class="statusbar">
       <div class="status-left">
-        <button id="daijiro-btn" class="daijiro-btn" title="Daijiro na escrivaninha (clique para fazer carinho)">
-          <img id="daijiro-img" src="daijiro-icon.png" alt="Daijiro" class="daijiro-img" />
-          <span id="daijiro-fx" class="daijiro-fx" aria-hidden="true"></span>
+        <div class="daijiro-dock">
+          <div id="daijiro-bubble" class="daijiro-bubble" aria-live="polite"></div>
+          <button id="daijiro-btn" class="daijiro-btn" title="Daijiro — clique para fazer carinho">
+            <canvas id="daijiro-canvas" class="daijiro-canvas" width="32" height="32" aria-label="Gatinho Daijiro"></canvas>
+          </button>
+        </div>
+
+        <button id="btn-daijiro-card" class="daijiro-mood-btn" title="Abrir cantinho do Daijiro (dar café, petisco ou carinho)">
+          <span id="daijiro-live-dot" class="daijiro-live-dot" aria-hidden="true"></span>
+          <span id="daijiro-mood" class="status-pill">Daijiro na escrivaninha</span>
+          <span class="mood-chevron" aria-hidden="true">▴</span>
         </button>
-        <span id="daijiro-mood" class="status-pill muted">Daijiro na escrivaninha</span>
-        <span id="pill-focus" class="status-pill badge hidden">FOCO</span>
-        <span id="pill-typewriter" class="status-pill badge hidden">CENTRO</span>
-        <span id="pill-hemingway" class="status-pill badge hidden">HEMINGWAY</span>
+
+        <button id="pill-focus" class="status-pill badge hidden" title="Clique para desativar Modo Foco">Foco</button>
+        <button id="pill-typewriter" class="status-pill badge hidden" title="Clique para desativar Modo Centro">Centro</button>
+        <button id="pill-hemingway" class="status-pill badge hidden" title="Clique para desativar Modo Hemingway">Hemingway</button>
       </div>
 
       <div class="status-right">
-        <button id="btn-font-dec" class="mini-btn" title="Diminuir zoom (Ctrl+- ou Ctrl+Scroll)">A-</button>
-        <span id="stat-zoom" class="stat-mono zoom-label" title="Clique ou aperte Ctrl+0 para resetar o zoom">19px</span>
-        <button id="btn-font-inc" class="mini-btn" title="Aumentar zoom (Ctrl++ ou Ctrl+Scroll)">A+</button>
+        <div class="zoom-group" role="group" aria-label="Tamanho da fonte">
+          <button id="btn-font-dec" class="zoom-btn" title="Diminuir fonte (Ctrl+- ou Ctrl+Scroll)">A−</button>
+          <span id="stat-zoom" class="stat-mono zoom-label" title="Clique ou aperte Ctrl+0 para resetar o tamanho">19px</span>
+          <button id="btn-font-inc" class="zoom-btn" title="Aumentar fonte (Ctrl++ ou Ctrl+Scroll)">A+</button>
+        </div>
         <span class="status-sep">·</span>
         <span id="stat-words" class="stat-mono">0 palavras</span>
         <span class="status-sep">·</span>
@@ -393,6 +551,7 @@
   <input id="browser-file-input" type="file" accept=".md,.markdown,.txt" hidden />
 
   <script src="sound.js"></script>
+  <script src="daijiro.js"></script>
   <script src="markdown.js"></script>
   <script src="graph.js"></script>
   <script src="pomodoro.js"></script>

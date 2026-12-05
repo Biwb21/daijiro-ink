@@ -3,14 +3,35 @@
   const invoke = isTauri ? window.__TAURI__.core.invoke : null;
 
   const FONTS = {
+    literata: "Literata",
+    inter: "Inter",
+    mono: "Mono",
     pixelify: "Pixelify",
     vt323: "VT323",
     dotgothic: "DotGothic",
     jersey: "Jersey 10",
     silkscreen: "Silkscreen",
     pressstart: "Press Start",
-    mono: "Mono",
   };
+
+  const THEMES = [
+    {
+      id: "charcoal",
+      label: "Carvão (escuro aconchegante)",
+      icon: '<path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3Z"/>',
+    },
+    {
+      id: "paper",
+      label: "Papel (claro suave E-Ink)",
+      icon: '<circle cx="8" cy="8" r="3"/><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1"/>',
+    },
+    {
+      id: "midnight",
+      label: "Meia-noite (baixo brilho)",
+      icon: '<path d="M10.5 2.5a5.5 5.5 0 1 0 3 9.7A4.6 4.6 0 0 1 10.5 2.5Z"/><path d="M12.8 3.2v2M11.8 4.2h2"/>',
+    },
+  ];
+  const THEME_KEY = "daijiro-ink-theme";
 
   // DOM Elements
   const editor = document.getElementById("editor");
@@ -20,11 +41,15 @@
   const previewContent = document.getElementById("preview-content");
   const workspace = document.getElementById("workspace");
   const docTitleEl = document.getElementById("doc-title");
+  const docTitleBtn = document.getElementById("doc-title-btn");
   const dirtyDot = document.getElementById("dirty-dot");
   const toastEl = document.getElementById("toast");
 
   const btnSidebar = document.getElementById("btn-sidebar");
   const btnGraph = document.getElementById("btn-graph");
+  const fileMenuWrap = document.getElementById("file-menu-wrap");
+  const btnFileMenu = document.getElementById("btn-file-menu");
+  const fileDropdown = document.getElementById("file-dropdown");
   const btnNew = document.getElementById("btn-new");
   const btnOpen = document.getElementById("btn-open");
   const btnSave = document.getElementById("btn-save");
@@ -32,6 +57,10 @@
   const btnExport = document.getElementById("btn-export");
   const btnFocus = document.getElementById("btn-focus");
   const btnExitFocus = document.getElementById("btn-exit-focus");
+  const modesMenuWrap = document.getElementById("modes-menu-wrap");
+  const btnModesMenu = document.getElementById("btn-modes-menu");
+  const modesDropdown = document.getElementById("modes-dropdown");
+  const modesActiveDot = document.getElementById("modes-active-dot");
   const btnTypewriter = document.getElementById("btn-typewriter");
   const btnHemingway = document.getElementById("btn-hemingway");
   const btnFontMenu = document.getElementById("btn-font-menu");
@@ -39,6 +68,8 @@
   const fontDropdown = document.getElementById("font-dropdown");
   const fontMenuWrap = document.getElementById("font-menu-wrap");
   const fontOptions = Array.from(document.querySelectorAll(".font-option"));
+  const btnTheme = document.getElementById("btn-theme");
+  const themeIco = document.getElementById("theme-ico");
   const btnSound = document.getElementById("btn-sound");
   const btnFullscreen = document.getElementById("btn-fullscreen");
   const btnFontDec = document.getElementById("btn-font-dec");
@@ -68,10 +99,21 @@
   const btnGraphRefresh = document.getElementById("btn-graph-refresh");
   const btnGraphClose = document.getElementById("btn-graph-close");
 
-  // Daijiro Footer Elements
+  // Daijiro Footer & Companion Popover Elements
   const daijiroBtn = document.getElementById("daijiro-btn");
+  const daijiroCanvas = document.getElementById("daijiro-canvas");
+  const daijiroStageCanvas = document.getElementById("daijiro-stage-canvas");
   const daijiroMood = document.getElementById("daijiro-mood");
-  const daijiroFx = document.getElementById("daijiro-fx");
+  const daijiroCardMood = document.getElementById("daijiro-card-mood");
+  const daijiroBubble = document.getElementById("daijiro-bubble");
+  const daijiroLiveDot = document.getElementById("daijiro-live-dot");
+  const daijiroPetCount = document.getElementById("daijiro-pet-count");
+  const btnDaijiroCard = document.getElementById("btn-daijiro-card");
+  const daijiroPopover = document.getElementById("daijiro-popover");
+  const btnDaijiroClose = document.getElementById("btn-daijiro-close");
+  const btnDaijiroPet = document.getElementById("btn-daijiro-pet");
+  const btnDaijiroSip = document.getElementById("btn-daijiro-sip");
+  const btnDaijiroSnack = document.getElementById("btn-daijiro-snack");
   const browserFileInput = document.getElementById("browser-file-input");
 
   const pillFocus = document.getElementById("pill-focus");
@@ -93,7 +135,8 @@
     typewriter_mode: false,
     view_mode: "editor",
     font_size: 19,
-    font_family: "pixelify",
+    font_family: "literata",
+    theme: "charcoal",
     fullscreen: false,
     vault_path: null,
     sidebar_open: false,
@@ -105,9 +148,8 @@
   let caretIdleTimer = null;
   let toastTimer = null;
   let savePrefsTimer = null;
-  let daijiroIdleTimer = null;
-  let daijiroFxTimer = null;
   let wheelZoomAccum = 0;
+  let lastWordCount = 0;
 
   // ---------- Toast ----------
   function showToast(message) {
@@ -117,47 +159,90 @@
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
   }
 
-  // ---------- Daijiro Footer Reactions (with exact icon.png) ----------
-  function triggerDaijiroFx(symbol) {
-    daijiroFx.textContent = symbol;
-    daijiroFx.classList.add("show");
-    clearTimeout(daijiroFxTimer);
-    daijiroFxTimer = setTimeout(() => daijiroFx.classList.remove("show"), 650);
+  // ---------- Dropdown & Popover Helpers ----------
+  function closeAllMenus(except = null) {
+    const menus = [
+      { panel: fileDropdown, btn: btnFileMenu },
+      { panel: modesDropdown, btn: btnModesMenu },
+      { panel: fontDropdown, btn: btnFontMenu },
+    ];
+    for (const m of menus) {
+      if (m.panel && m.panel !== except) {
+        m.panel.classList.add("hidden");
+        if (m.btn) m.btn.setAttribute("aria-expanded", "false");
+      }
+    }
+    if (daijiroPopover && daijiroPopover !== except) {
+      daijiroPopover.classList.add("hidden");
+      if (btnDaijiroCard) btnDaijiroCard.classList.remove("open");
+    }
+  }
+
+  function toggleMenu(panel, btn) {
+    if (!panel) return;
+    const willOpen = panel.classList.contains("hidden");
+    closeAllMenus(willOpen ? panel : null);
+    panel.classList.toggle("hidden", !willOpen);
+    if (btn) btn.setAttribute("aria-expanded", String(willOpen));
+  }
+
+  // ---------- Comfort Theme Switcher ----------
+  function loadThemePref() {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved && THEMES.some((t) => t.id === saved)) {
+        state.theme = saved;
+      }
+    } catch (_) {}
+  }
+
+  function applyTheme(announce = false) {
+    THEMES.forEach((t) => document.body.classList.remove(`theme-${t.id}`));
+    document.body.classList.add(`theme-${state.theme}`);
+    const current = THEMES.find((t) => t.id === state.theme) || THEMES[0];
+    if (themeIco) themeIco.innerHTML = current.icon;
+    if (btnTheme) btnTheme.title = `Tema atual: ${current.label} (clique para alternar)`;
+    if (window.DaijiroCompanion) {
+      window.DaijiroCompanion.setTheme(state.theme);
+    }
+    if (announce) showToast(`Tema: ${current.label}`);
+  }
+
+  function cycleTheme() {
+    const idx = THEMES.findIndex((t) => t.id === state.theme);
+    state.theme = THEMES[(idx + 1) % THEMES.length].id;
+    try {
+      localStorage.setItem(THEME_KEY, state.theme);
+    } catch (_) {}
+    applyTheme(true);
+  }
+
+  // ---------- Living Daijiro Footer Reactions ----------
+  function hopDaijiro() {
+    if (!daijiroBtn) return;
+    daijiroBtn.classList.remove("hop");
+    void daijiroBtn.offsetWidth;
+    daijiroBtn.classList.add("hop");
   }
 
   function daijiroOnType() {
-    daijiroBtn.classList.add("typing");
-    daijiroMood.textContent = "Daijiro acompanhando...";
-    clearTimeout(daijiroIdleTimer);
-    daijiroIdleTimer = setTimeout(() => {
-      daijiroBtn.classList.remove("typing");
-      daijiroMood.textContent = "Daijiro na escrivaninha";
-    }, 1800);
+    if (window.DaijiroCompanion) {
+      window.DaijiroCompanion.onType(lastWordCount);
+    }
   }
 
   function daijiroOnEnter() {
-    daijiroBtn.classList.remove("hop");
-    void daijiroBtn.offsetWidth;
-    daijiroBtn.classList.add("hop");
-    triggerDaijiroFx("✦");
-    daijiroMood.textContent = "nova linha!";
-    clearTimeout(daijiroIdleTimer);
-    daijiroIdleTimer = setTimeout(() => {
-      daijiroBtn.classList.remove("typing");
-      daijiroMood.textContent = "Daijiro na escrivaninha";
-    }, 1800);
+    hopDaijiro();
+    if (window.DaijiroCompanion) {
+      window.DaijiroCompanion.onEnter();
+    }
   }
 
   function daijiroOnPet() {
-    daijiroBtn.classList.remove("hop");
-    void daijiroBtn.offsetWidth;
-    daijiroBtn.classList.add("hop");
-    triggerDaijiroFx("♡");
-    daijiroMood.textContent = "Daijiro ronronando ♡";
-    clearTimeout(daijiroIdleTimer);
-    daijiroIdleTimer = setTimeout(() => {
-      daijiroMood.textContent = "Daijiro na escrivaninha";
-    }, 1500);
+    hopDaijiro();
+    if (window.DaijiroCompanion) {
+      window.DaijiroCompanion.onPet();
+    }
   }
 
   // ---------- Preferences Persistence ----------
@@ -225,10 +310,16 @@
     pillFocus.classList.toggle("hidden", !state.focus_mode);
 
     btnTypewriter.classList.toggle("active", state.typewriter_mode);
+    btnTypewriter.setAttribute("aria-checked", String(state.typewriter_mode));
     pillTypewriter.classList.toggle("hidden", !state.typewriter_mode);
 
     btnHemingway.classList.toggle("active", state.hemingway_mode);
+    btnHemingway.setAttribute("aria-checked", String(state.hemingway_mode));
     pillHemingway.classList.toggle("hidden", !state.hemingway_mode);
+
+    if (modesActiveDot) {
+      modesActiveDot.classList.toggle("hidden", !state.typewriter_mode && !state.hemingway_mode);
+    }
 
     btnFullscreen.classList.toggle("active", state.fullscreen);
 
@@ -346,6 +437,7 @@
     const text = editor.value;
     const trimmed = text.trim();
     const words = trimmed ? trimmed.split(/\s+/).length : 0;
+    lastWordCount = words;
     const chars = text.length;
     const mins = words === 0 ? 0 : Math.max(1, Math.ceil(words / 200));
 
@@ -679,7 +771,9 @@
     row.className = "tree-row" + (state.path === node.path ? " active-note" : "");
     row.title = node.path;
     const label = node.name.replace(/\.(md|markdown)$/i, "");
-    row.innerHTML = `<span class="tree-chevron">·</span><span class="tree-label">${escapeHtml(label)}</span>`;
+    const noteIcon =
+      '<svg class="tree-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h5L12.5 5.5v8a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M9.5 2.5v3h3"/></svg>';
+    row.innerHTML = `${noteIcon}<span class="tree-label">${escapeHtml(label)}</span>`;
     row.addEventListener("click", () => openVaultNotePath(node.path));
     return row;
   }
@@ -947,6 +1041,8 @@
           updateTitle();
           scheduleSavePrefs();
           if (state.vault_path) await refreshVault();
+          if (window.DaijiroSound && window.DaijiroSound.playSave) window.DaijiroSound.playSave();
+          if (window.DaijiroCompanion) window.DaijiroCompanion.onSave();
           showToast(`Salvo: ${res.name}`);
         }
       } catch (err) {
@@ -957,6 +1053,8 @@
     downloadBlob(state.name, editor.value, "text/markdown;charset=utf-8");
     state.dirty = false;
     updateTitle();
+    if (window.DaijiroSound && window.DaijiroSound.playSave) window.DaijiroSound.playSave();
+    if (window.DaijiroCompanion) window.DaijiroCompanion.onSave();
     showToast(`Baixado: ${state.name}`);
   }
 
@@ -985,6 +1083,7 @@
       if (e.key === "Backspace" || e.key === "Delete" || isCut) {
         e.preventDefault();
         window.DaijiroSound.playBlock();
+        if (window.DaijiroCompanion) window.DaijiroCompanion.onBlock();
         pillHemingway.classList.remove("nudge");
         void pillHemingway.offsetWidth;
         pillHemingway.classList.add("nudge");
@@ -1057,7 +1156,7 @@
     }
 
     if (e.key === "Escape") {
-      fontDropdown.classList.add("hidden");
+      closeAllMenus();
       if (!graphOverlay.classList.contains("hidden")) {
         closeGraphView();
         return;
@@ -1171,11 +1270,33 @@
     }
   });
 
-  // ---------- Font Dropdown ----------
+  // ---------- Top Bar Menus (Arquivo, Modos, Fonte, Tema) ----------
+  if (btnFileMenu) {
+    btnFileMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleMenu(fileDropdown, btnFileMenu);
+    });
+  }
+
+  if (btnModesMenu) {
+    btnModesMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleMenu(modesDropdown, btnModesMenu);
+    });
+  }
+
   btnFontMenu.addEventListener("click", (e) => {
     e.stopPropagation();
-    fontDropdown.classList.toggle("hidden");
+    toggleMenu(fontDropdown, btnFontMenu);
   });
+
+  if (btnTheme) {
+    btnTheme.addEventListener("click", cycleTheme);
+  }
+
+  if (docTitleBtn) {
+    docTitleBtn.addEventListener("click", () => saveDocument(false));
+  }
 
   fontOptions.forEach((opt) => {
     opt.addEventListener("click", () => {
@@ -1186,14 +1307,20 @@
         scheduleSavePrefs();
         showToast(`Fonte: ${FONTS[selected]}`);
       }
-      fontDropdown.classList.add("hidden");
+      closeAllMenus();
       editor.focus();
     });
   });
 
   document.addEventListener("click", (e) => {
-    if (!fontMenuWrap.contains(e.target)) {
-      fontDropdown.classList.add("hidden");
+    const insideMenu =
+      (fileMenuWrap && fileMenuWrap.contains(e.target)) ||
+      (modesMenuWrap && modesMenuWrap.contains(e.target)) ||
+      (fontMenuWrap && fontMenuWrap.contains(e.target)) ||
+      (daijiroPopover && daijiroPopover.contains(e.target)) ||
+      (btnDaijiroCard && btnDaijiroCard.contains(e.target));
+    if (!insideMenu) {
+      closeAllMenus();
     }
   });
 
@@ -1357,11 +1484,11 @@
   applyLayoutPrefs();
   updateCompactMode();
 
-  btnNew.addEventListener("click", newDocument);
-  btnOpen.addEventListener("click", openDocument);
-  btnSave.addEventListener("click", () => saveDocument(false));
-  btnSaveAs.addEventListener("click", () => saveDocument(true));
-  btnExport.addEventListener("click", exportHtml);
+  btnNew.addEventListener("click", () => { closeAllMenus(); newDocument(); });
+  btnOpen.addEventListener("click", () => { closeAllMenus(); openDocument(); });
+  btnSave.addEventListener("click", () => { closeAllMenus(); saveDocument(false); });
+  btnSaveAs.addEventListener("click", () => { closeAllMenus(); saveDocument(true); });
+  btnExport.addEventListener("click", () => { closeAllMenus(); exportHtml(); });
   btnFullscreen.addEventListener("click", toggleFullscreen);
 
   viewButtons.forEach((btn) => {
@@ -1382,26 +1509,35 @@
     });
   }
 
-  btnFocus.addEventListener("click", () => {
+  function toggleFocusMode() {
     state.focus_mode = !state.focus_mode;
+    if (state.focus_mode) closeAllMenus();
     applyUIState();
     scheduleSavePrefs();
     showToast(state.focus_mode ? "Modo Foco ativado" : "Modo Foco desativado");
-  });
+  }
 
-  btnTypewriter.addEventListener("click", () => {
+  function toggleTypewriterMode() {
     state.typewriter_mode = !state.typewriter_mode;
     applyUIState();
     scheduleSavePrefs();
     showToast(state.typewriter_mode ? "Modo Centro ativado" : "Modo Centro desativado");
-  });
+  }
 
-  btnHemingway.addEventListener("click", () => {
+  function toggleHemingwayMode() {
     state.hemingway_mode = !state.hemingway_mode;
     applyUIState();
     scheduleSavePrefs();
     showToast(state.hemingway_mode ? "Modo Hemingway ativado" : "Modo Hemingway desativado");
-  });
+  }
+
+  btnFocus.addEventListener("click", toggleFocusMode);
+  btnTypewriter.addEventListener("click", toggleTypewriterMode);
+  btnHemingway.addEventListener("click", toggleHemingwayMode);
+
+  pillFocus.addEventListener("click", toggleFocusMode);
+  pillTypewriter.addEventListener("click", toggleTypewriterMode);
+  pillHemingway.addEventListener("click", toggleHemingwayMode);
 
   btnSound.addEventListener("click", () => {
     state.sound_enabled = !state.sound_enabled;
@@ -1420,8 +1556,79 @@
     daijiroOnPet();
   });
 
+  if (daijiroStageCanvas) {
+    daijiroStageCanvas.addEventListener("click", () => {
+      window.DaijiroSound.playPet();
+      daijiroOnPet();
+    });
+  }
+
+  if (btnDaijiroCard && daijiroPopover) {
+    btnDaijiroCard.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = daijiroPopover.classList.contains("hidden");
+      closeAllMenus(willOpen ? daijiroPopover : null);
+      daijiroPopover.classList.toggle("hidden", !willOpen);
+      btnDaijiroCard.classList.toggle("open", willOpen);
+      if (willOpen && window.DaijiroCompanion) {
+        window.DaijiroCompanion.forceRender();
+      }
+    });
+  }
+
+  if (btnDaijiroClose && daijiroPopover) {
+    btnDaijiroClose.addEventListener("click", () => closeAllMenus());
+  }
+
+  if (btnDaijiroPet) {
+    btnDaijiroPet.addEventListener("click", () => {
+      window.DaijiroSound.playPet();
+      daijiroOnPet();
+    });
+  }
+
+  if (btnDaijiroSip) {
+    btnDaijiroSip.addEventListener("click", () => {
+      if (window.DaijiroSound && window.DaijiroSound.playSip) window.DaijiroSound.playSip();
+      if (window.DaijiroCompanion) window.DaijiroCompanion.doSip(true);
+    });
+  }
+
+  if (btnDaijiroSnack) {
+    btnDaijiroSnack.addEventListener("click", () => {
+      if (window.DaijiroSound && window.DaijiroSound.playSnack) window.DaijiroSound.playSnack();
+      if (window.DaijiroCompanion) window.DaijiroCompanion.doSnack();
+    });
+  }
+
   // ---------- Bootstrap ----------
   async function boot() {
+    loadThemePref();
+    applyTheme(false);
+
+    if (window.DaijiroCompanion) {
+      window.DaijiroCompanion.init({
+        canvases: [daijiroCanvas, daijiroStageCanvas],
+        moodEls: [daijiroMood, daijiroCardMood],
+        bubbleEl: daijiroBubble,
+        onStats: ({ mode, petCount }) => {
+          if (daijiroPetCount) {
+            daijiroPetCount.textContent = `${petCount} ${petCount === 1 ? "carinho" : "carinhos"}`;
+          }
+          if (daijiroLiveDot) {
+            daijiroLiveDot.classList.toggle("sleep", mode === "sleep");
+            daijiroLiveDot.classList.toggle(
+              "focus",
+              mode !== "sleep" &&
+                window.DaijiroPomodoro &&
+                window.DaijiroPomodoro.isActive()
+            );
+          }
+        },
+      });
+      window.DaijiroCompanion.setTheme(state.theme);
+    }
+
     window.DaijiroGraph.bindEvents(graphCanvas);
     if (window.DaijiroPomodoro) {
       window.DaijiroPomodoro.init({
@@ -1444,12 +1651,17 @@
         onStart: () => {
           window.DaijiroSound.playPomodoroStart();
         },
-        onPhaseComplete: (_phase, message) => {
+        onStateChange: (phase, running) => {
+          if (window.DaijiroCompanion) {
+            window.DaijiroCompanion.onPomodoroState(phase, running);
+          }
+        },
+        onPhaseComplete: (finishedPhase, message) => {
           window.DaijiroSound.playPomodoroEnd();
-          daijiroBtn.classList.remove("hop");
-          void daijiroBtn.offsetWidth;
-          daijiroBtn.classList.add("hop");
-          triggerDaijiroFx("✦");
+          hopDaijiro();
+          if (window.DaijiroCompanion) {
+            window.DaijiroCompanion.onPomodoroComplete(finishedPhase);
+          }
           showToast(message);
         },
       });

@@ -60,7 +60,7 @@ fn default_font_size() -> u8 {
     19
 }
 fn default_font_family() -> String {
-    "pixelify".to_string()
+    "literata".to_string()
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

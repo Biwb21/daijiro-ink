@@ -137,6 +137,17 @@ window.DaijiroGraph = (() => {
       }
     }
 
+    // Read theme-aware colors
+    const cs = window.getComputedStyle(document.body);
+    const colEdgeLit = cs.getPropertyValue("--graph-edge-lit").trim() || "rgba(242, 236, 224, 0.75)";
+    const colEdgeDim = cs.getPropertyValue("--graph-edge-dim").trim() || "rgba(184, 176, 160, 0.12)";
+    const colEdge = cs.getPropertyValue("--graph-edge").trim() || "rgba(184, 176, 160, 0.30)";
+    const colNode = cs.getPropertyValue("--graph-node").trim() || "#E6DFD1";
+    const colNodeActive = cs.getPropertyValue("--graph-node-active").trim() || "#F2ECE0";
+    const colPhantomBg = cs.getPropertyValue("--graph-node-phantom-bg").trim() || "#1B1B1E";
+    const colLabel = cs.getPropertyValue("--graph-label").trim() || "#B8B0A0";
+    const colLabelActive = cs.getPropertyValue("--graph-label-active").trim() || "#F2ECE0";
+
     // Draw edges
     for (const e of edges) {
       const isLit =
@@ -145,10 +156,10 @@ window.DaijiroGraph = (() => {
       ctx.moveTo(e.s.x, e.s.y);
       ctx.lineTo(e.t.x, e.t.y);
       ctx.strokeStyle = isLit
-        ? "rgba(242, 236, 224, 0.75)"
+        ? colEdgeLit
         : hoveredNode
-          ? "rgba(184, 176, 160, 0.12)"
-          : "rgba(184, 176, 160, 0.30)";
+          ? colEdgeDim
+          : colEdge;
       ctx.lineWidth = isLit ? 1.8 : 1.1;
       ctx.stroke();
     }
@@ -166,31 +177,31 @@ window.DaijiroGraph = (() => {
       if (isActive || isHovered) {
         ctx.beginPath();
         ctx.arc(n.x, n.y, n.radius + 4, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(242, 236, 224, 0.7)";
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = colEdgeLit;
+        ctx.lineWidth = 1.5;
         ctx.stroke();
       }
 
       ctx.beginPath();
       ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
       if (n.exists) {
-        ctx.fillStyle = isActive || isHovered ? "#F2ECE0" : "#E6DFD1";
+        ctx.fillStyle = isActive || isHovered ? colNodeActive : colNode;
         ctx.fill();
       } else {
-        ctx.fillStyle = "#1B1B1E";
+        ctx.fillStyle = colPhantomBg;
         ctx.fill();
         ctx.setLineDash([2, 2]);
-        ctx.strokeStyle = "#B8B0A0";
+        ctx.strokeStyle = colLabel;
         ctx.lineWidth = 1.3;
         ctx.stroke();
         ctx.setLineDash([]);
       }
 
       // Node label
-      ctx.font = '12px "Pixelify Sans", "JetBrains Mono", monospace';
+      ctx.font = '500 12.5px "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
       ctx.textAlign = "center";
-      ctx.fillStyle = isHovered || isActive ? "#F2ECE0" : "#B8B0A0";
-      ctx.fillText(n.label, n.x, n.y + n.radius + 14);
+      ctx.fillStyle = isHovered || isActive ? colLabelActive : colLabel;
+      ctx.fillText(n.label, n.x, n.y + n.radius + 16);
       ctx.restore();
     }
 
