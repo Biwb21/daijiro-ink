@@ -1,5 +1,5 @@
 // Parser Markdown leve com suporte a [[Wikilinks]] estilo Obsidian
-window.DaijiroMarkdown = (() => {
+export const DaijiroMarkdown = (() => {
   function escapeHtml(str) {
     return str
       .replace(/&/g, "&amp;")
@@ -196,5 +196,5 @@ ${bodyHtml}
 `;
   }
 
-  return { render, buildStandaloneHtml };
+  return { render, renderInline: parseInline, buildStandaloneHtml };
 })();

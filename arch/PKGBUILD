@@ -1,17 +1,19 @@
 # Maintainer: Biwb21
 pkgname=daijiro-ink
-pkgver=0.6.1
+pkgver=0.8.0
 pkgrel=1
 pkgdesc="Editor Markdown minimalista inspirado no Apostrophe e Obsidian com a identidade visual do Daijiro Desk"
 arch=('x86_64')
 url="https://github.com/Biwb21/daijiro-ink"
 license=('GPL-3.0-only')
 depends=('gtk3' 'webkit2gtk-4.1')
-makedepends=('cargo' 'rust')
+makedepends=('cargo' 'rust' 'nodejs' 'npm')
 options=('!debug')
 
 build() {
   cd "$startdir/.."
+  npm ci
+  npm run build
   cargo build --release --locked --manifest-path src-tauri/Cargo.toml || \
     cargo build --release --manifest-path src-tauri/Cargo.toml
 }

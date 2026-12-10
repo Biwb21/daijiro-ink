@@ -7,7 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Inter:ital,wght@0,400;0,500;0,600;1,400&family=Jersey+10&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400&family=Pixelify+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+  <script type="module" crossorigin src="./assets/index-D9XsW1q6.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D2PJSslR.css">
 </head>
 <body class="font-literata theme-charcoal">
   <div class="app-shell">
@@ -51,6 +52,15 @@
           </button>
 
           <div id="file-dropdown" class="dropdown-panel hidden" role="menu">
+            <button id="btn-quick-switcher" class="dropdown-item" role="menuitem">
+              <span class="dropdown-label">Abrir nota rápida…</span>
+              <kbd class="dropdown-kbd">Ctrl+K</kbd>
+            </button>
+            <button id="btn-global-search" class="dropdown-item" role="menuitem">
+              <span class="dropdown-label">Buscar nas notas…</span>
+              <kbd class="dropdown-kbd">Ctrl+Shift+P</kbd>
+            </button>
+            <div class="dropdown-divider"></div>
             <button id="btn-new" class="dropdown-item" role="menuitem">
               <span class="dropdown-label">Novo documento</span>
               <kbd class="dropdown-kbd">Ctrl+N</kbd>
@@ -81,22 +91,73 @@
         <button id="doc-title-btn" class="doc-title-wrap" title="Clique para salvar (Ctrl+S)">
           <span id="dirty-dot" class="dirty-dot" title="Alterações não salvas"></span>
           <span id="doc-title" class="doc-title">sem-titulo.md</span>
+          <span id="save-indicator" class="save-indicator hidden">Salvo</span>
         </button>
       </div>
 
-      <!-- Center: View Mode Segmented Switcher -->
+      <!-- Center: Compact Pomodoro Popover Trigger (Daijiro Desk Linear Style) -->
       <div class="topbar-group topbar-center">
-        <div class="segmented" role="group" aria-label="Modo de visualização">
-          <button id="view-editor" class="seg-btn active" data-view="editor" title="Apenas editor (Ctrl+1)">Escrever</button>
-          <button id="view-split" class="seg-btn" data-view="split" title="Editor + Prévia lado a lado (Ctrl+2)">Dividido</button>
-          <button id="view-preview" class="seg-btn" data-view="preview" title="Prévia formatada (Ctrl+3)">Prévia</button>
-          <button id="view-pomodoro" class="seg-btn" data-view="pomodoro" title="Timer Pomodoro e blocos de tempo (Ctrl+4)">Pomodoro</button>
+        <div class="menu-wrap" id="pomo-menu-wrap">
+          <button id="btn-pomodoro" class="icon-btn" title="Timer Pomodoro (Ctrl+4)" aria-haspopup="dialog" aria-expanded="false">
+            <span id="pomodoro-btn-dot" class="inline-dot hidden" aria-hidden="true"></span>
+            <svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="9" r="5"/>
+              <path d="M8 6.5V9l1.8 1.2M6.5 2h3"/>
+            </svg>
+            <span id="pomodoro-btn-label">Pomodoro</span>
+          </button>
+
+          <div id="pomo-popover" class="dropdown-panel pomo-popover hidden" role="dialog" aria-label="Pomodoro">
+            <div class="pomo-pop-head">
+              <span id="pomo-pop-phase" class="pomo-pop-phase">Foco</span>
+              <span id="pomo-pop-badge" class="pomo-pop-badge">Pronto</span>
+            </div>
+
+            <div id="pomo-pop-time" class="pomo-pop-time">25:00</div>
+
+            <div class="pomo-pop-actions">
+              <button id="pomo-toggle" class="pomo-pop-btn primary" type="button">Começar</button>
+              <button id="pomo-stop" class="pomo-pop-btn" type="button" disabled>Encerrar</button>
+            </div>
+
+            <button id="pomo-settings-toggle" class="pomo-settings-toggle" type="button">Ajustar tempos ▾</button>
+
+            <div id="pomo-settings-panel" class="pomo-settings-panel hidden">
+              <div class="pomo-linear-row">
+                <span class="pomo-linear-label">Foco</span>
+                <div class="pomo-stepper">
+                  <button type="button" class="pomo-step-btn" data-step-phase="focus" data-step="-1" aria-label="Diminuir foco">−</button>
+                  <input id="pomo-input-focus" type="number" min="1" max="120" value="25" aria-label="Minutos de foco" />
+                  <span class="pomo-unit">m</span>
+                  <button type="button" class="pomo-step-btn" data-step-phase="focus" data-step="1" aria-label="Aumentar foco">+</button>
+                </div>
+              </div>
+              <div class="pomo-linear-row">
+                <span class="pomo-linear-label">Pausa</span>
+                <div class="pomo-stepper">
+                  <button type="button" class="pomo-step-btn" data-step-phase="break" data-step="-1" aria-label="Diminuir pausa">−</button>
+                  <input id="pomo-input-break" type="number" min="1" max="60" value="5" aria-label="Minutos de pausa" />
+                  <span class="pomo-unit">m</span>
+                  <button type="button" class="pomo-step-btn" data-step-phase="break" data-step="1" aria-label="Aumentar pausa">+</button>
+                </div>
+              </div>
+            </div>
+
+            <label class="pomo-hide-row">
+              <input id="pomo-hide-numbers" type="checkbox" />
+              <span>Ocultar números MM:SS</span>
+            </label>
+          </div>
         </div>
       </div>
 
-      <!-- Right: Focus, Writing Modes, Typography, Theme & Window -->
+      <!-- Right: Raw Toggle, Focus, Writing Modes, Typography, Theme & Window -->
       <div class="topbar-group topbar-right">
-        <button id="btn-focus" class="icon-btn" title="Modo Foco: destaca só o parágrafo atual (Ctrl+Shift+F)">
+        <button id="btn-raw-mode" class="icon-btn icon-only" title="Alternar entre Live Preview e Markdown cru (Ctrl+Shift+M)" aria-label="Alternar Markdown cru">
+          <span class="raw-code-badge">&lt;/&gt;</span>
+        </button>
+
+        <button id="btn-focus" class="icon-btn" title="Modo Foco: destaca só a linha atual (Ctrl+Shift+F)">
           <svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="8" cy="8" r="5.5"/>
             <circle cx="8" cy="8" r="2"/>
@@ -104,7 +165,7 @@
           <span>Foco</span>
         </button>
 
-        <!-- Writing Modes Dropdown (Centro + Hemingway) -->
+        <!-- Writing Modes Dropdown (Centro + Hemingway + Largura) -->
         <div class="menu-wrap" id="modes-menu-wrap">
           <button id="btn-modes-menu" class="icon-btn" title="Modos auxiliares de escrita" aria-haspopup="menu" aria-expanded="false">
             <span>Modos</span>
@@ -126,6 +187,27 @@
                 <span class="dropdown-desc">Bloqueia apagar para escrever sem travar</span>
               </div>
               <kbd class="dropdown-kbd">Ctrl+Shift+H</kbd>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button id="btn-width-mode" class="dropdown-item" role="menuitem">
+              <div class="dropdown-item-text">
+                <span class="dropdown-label">Largura da página</span>
+                <span class="dropdown-desc">Alternar entre Normal (~82ch) e Ampla</span>
+              </div>
+              <span id="width-mode-badge" class="dropdown-kbd">Normal</span>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button id="btn-toggle-toolbar" class="dropdown-item mode-item" role="menuitemcheckbox" aria-checked="true">
+              <div class="dropdown-item-text">
+                <span class="dropdown-label">Barra de formatação</span>
+                <span class="dropdown-desc">Atalhos discretos acima do texto</span>
+              </div>
+            </button>
+            <button id="btn-toggle-pomodoro" class="dropdown-item mode-item" role="menuitemcheckbox" aria-checked="true">
+              <div class="dropdown-item-text">
+                <span class="dropdown-label">Mostrar Pomodoro</span>
+                <span class="dropdown-desc">Oculte se usar o Daijiro Desk flutuante</span>
+              </div>
             </button>
           </div>
         </div>
@@ -204,28 +286,7 @@
       </div>
     </header>
 
-    <!-- Thin full-width Blue Progress Bar attached to the menu bar (shown outside Pomodoro when active) -->
-    <div
-      id="pomodoro-global-bar"
-      class="pomodoro-global-bar hidden"
-      role="progressbar"
-      aria-label="Progresso do Pomodoro"
-      aria-valuemin="0"
-      aria-valuemax="100"
-      aria-valuenow="0"
-    >
-      <div class="pomodoro-global-track">
-        <div id="pomodoro-global-fill" class="pomodoro-global-fill"></div>
-      </div>
-      <div id="pomodoro-global-tooltip" class="pomodoro-hover-tip" aria-hidden="true">
-        <span id="pomodoro-global-phase" class="pomodoro-tip-phase">FOCO</span>
-        <span class="pomodoro-tip-sep">·</span>
-        <span id="pomodoro-global-time" class="pomodoro-tip-time">25:00</span>
-        <span id="pomodoro-global-task" class="pomodoro-tip-task hidden"></span>
-      </div>
-    </div>
-
-    <!-- Main Container: Vault Sidebar + Editor/Preview Workspace -->
+    <!-- Main Container: Vault Sidebar + Live Preview Workspace -->
     <div id="main-body" class="main-body">
       <!-- Obsidian-style Collapsible & Dockable Folder Sidebar -->
       <aside id="vault-sidebar" class="vault-sidebar hidden" aria-label="Estrutura de pastas">
@@ -241,199 +302,85 @@
             <button id="btn-vault-refresh" class="mini-btn" title="Atualizar lista">↻</button>
           </div>
         </div>
-        <div class="vault-search-wrap">
-          <svg class="search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-            <circle cx="7.2" cy="7.2" r="4.5"/>
-            <path d="m10.7 10.7 2.8 2.8"/>
-          </svg>
-          <input id="vault-search" class="vault-search" type="text" placeholder="Filtrar notas..." />
+        <div class="vault-tabs" role="tablist" aria-label="Painel do cofre">
+          <button id="btn-vault-tab-files" class="vault-tab active" type="button" role="tab" aria-selected="true">Arquivos</button>
+          <button id="btn-vault-tab-search" class="vault-tab" type="button" role="tab" aria-selected="false">Busca</button>
         </div>
-        <div id="vault-tree" class="vault-tree">
-          <div class="vault-empty">
-            Clique em <strong>Abrir pasta</strong> acima para organizar suas notas em pastas estilo Obsidian.
+
+        <div id="vault-files-panel" class="vault-panel">
+          <div class="vault-search-wrap">
+            <svg class="search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <circle cx="7.2" cy="7.2" r="4.5"/>
+              <path d="m10.7 10.7 2.8 2.8"/>
+            </svg>
+            <input id="vault-search" class="vault-search" type="text" placeholder="Filtrar arquivos..." />
+          </div>
+          <div id="vault-tree" class="vault-tree">
+            <div class="vault-empty">
+              Clique em <strong>Abrir pasta</strong> acima para organizar suas notas em pastas estilo Obsidian.
+            </div>
+          </div>
+        </div>
+
+        <div id="vault-search-panel" class="vault-panel hidden">
+          <div class="vault-search-wrap">
+            <svg class="search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <circle cx="7.2" cy="7.2" r="4.5"/>
+              <path d="m10.7 10.7 2.8 2.8"/>
+            </svg>
+            <input id="vault-content-search" class="vault-search" type="text" placeholder="Buscar texto no cofre..." />
+          </div>
+          <div id="vault-search-results" class="vault-search-results">
+            <div class="vault-empty">
+              Digite para buscar dentro de todas as notas do cofre (<kbd>Ctrl+Shift+P</kbd>).
+            </div>
           </div>
         </div>
       </aside>
       <div id="sidebar-resizer" class="pane-resizer sidebar-resizer hidden" role="separator" aria-orientation="vertical" title="Arraste para redimensionar · Duplo clique para resetar"></div>
 
-      <!-- Editor / Preview / Pomodoro Workspace -->
+      <!-- Live Preview Editor Workspace -->
       <main id="workspace" class="workspace view-editor">
         <div class="workspace-panes">
-          <!-- Editor Pane -->
+          <!-- CodeMirror 6 Live Preview Editor Pane -->
           <section class="editor-pane" id="editor-pane">
-            <div class="editor-scroll" id="editor-scroll">
-              <div class="editor-stage" id="editor-stage">
-                <div id="focus-backdrop" class="focus-backdrop" aria-hidden="true"></div>
-                <div id="smooth-caret" class="smooth-caret" aria-hidden="true"></div>
-                <textarea
-                  id="editor"
-                  class="editor-textarea"
-                  spellcheck="true"
-                  placeholder="Comece a escrever em Markdown... Use [[Nome da Nota]] para conectar ideias."
-                  aria-label="Editor Markdown"
-                ></textarea>
+            <!-- Thin 2px Pomodoro Progress Line (visible even in Focus Mode) -->
+            <div
+              id="pomodoro-thin-bar"
+              class="pomodoro-thin-bar hidden"
+              role="progressbar"
+              aria-label="Progresso do Pomodoro"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <div class="pomodoro-thin-track">
+                <div id="pomodoro-thin-fill" class="pomodoro-thin-fill"></div>
+              </div>
+              <div id="pomodoro-thin-tip" class="pomodoro-thin-tip" aria-hidden="true">Foco · 25:00</div>
+            </div>
+
+            <!-- Minimalist Insertion Toolbar -->
+            <div id="editor-toolbar" class="editor-toolbar" role="toolbar" aria-label="Formatação rápida">
+              <div class="editor-toolbar-inner">
+                <button type="button" class="tb-btn" data-tb="h1" title="Título 1 (#)">H1</button>
+                <button type="button" class="tb-btn" data-tb="h2" title="Título 2 (##)">H2</button>
+                <span class="tb-sep"></span>
+                <button type="button" class="tb-btn tb-bold" data-tb="bold" title="Negrito (**texto**)">B</button>
+                <button type="button" class="tb-btn tb-italic" data-tb="italic" title="Itálico (*texto*)">I</button>
+                <span class="tb-sep"></span>
+                <button type="button" class="tb-btn" data-tb="list" title="Lista (- )">Lista</button>
+                <button type="button" class="tb-btn" data-tb="task" title="Checklist (- [ ] )">Checklist</button>
+                <button type="button" class="tb-btn" data-tb="quote" title="Citação (> )">Citação</button>
+                <button type="button" class="tb-btn tb-mono" data-tb="code" title="Bloco de código (```)">&lt;/&gt;</button>
+                <button type="button" class="tb-btn" data-tb="table" title="Inserir tabela 2×2">Tabela</button>
+                <span class="tb-sep"></span>
+                <button type="button" class="tb-btn" data-tb="wikilink" title="Linkar nota ([[)">[[Nota]]</button>
+                <button type="button" class="tb-btn" data-tb="image" title="Inserir imagem do computador no cofre">Imagem</button>
               </div>
             </div>
-          </section>
 
-          <div id="split-resizer" class="pane-resizer split-resizer" role="separator" aria-orientation="vertical" title="Arraste para redimensionar · Duplo clique para resetar"></div>
-
-          <!-- Live Markdown Preview Pane -->
-          <section class="preview-pane" id="preview-pane">
-            <div class="preview-scroll">
-              <article id="preview-content" class="preview-content"></article>
-            </div>
-          </section>
-
-          <!-- Pomodoro Timer Pane (100% full-pane layout) -->
-          <section class="pomodoro-pane" id="pomodoro-pane" aria-label="Timer Pomodoro">
-            <div id="pomo-layout" class="pomo-layout">
-              <div id="pomo-card" class="pomo-card">
-                <div class="pomo-header">
-                  <div class="pomo-title-wrap">
-                    <span class="pomo-title">Pomodoro</span>
-                    <span id="pomo-status-badge" class="pomo-status-badge">Pronto</span>
-                  </div>
-                  <div class="pomo-cycle-wrap" title="Ciclos até a pausa longa">
-                    <div id="pomo-cycle-dots" class="pomo-cycle-dots" aria-hidden="true">
-                      <span class="pomo-dot"></span>
-                      <span class="pomo-dot"></span>
-                      <span class="pomo-dot"></span>
-                      <span class="pomo-dot"></span>
-                    </div>
-                    <span id="pomo-cycles" class="stat-mono pomo-cycles">0 ciclos</span>
-                  </div>
-                </div>
-
-                <div class="pomo-task-wrap">
-                  <input
-                    id="pomo-task-input"
-                    class="pomo-task-input"
-                    type="text"
-                    maxlength="80"
-                    placeholder="Intenção da sessão (ex.: Escrever introdução)..."
-                    aria-label="Intenção da sessão Pomodoro"
-                  />
-                </div>
-
-                <div class="pomo-phases" role="group" aria-label="Fase do Pomodoro">
-                  <button class="pomo-phase-btn active" data-phase="focus">Foco</button>
-                  <button class="pomo-phase-btn" data-phase="short">Pausa curta</button>
-                  <button class="pomo-phase-btn" data-phase="long">Pausa longa</button>
-                </div>
-
-                <div class="pomo-dial-wrap">
-                  <div class="pomo-ring-box">
-                    <svg class="pomo-ring-svg" viewBox="0 0 200 200" aria-hidden="true">
-                      <circle class="pomo-ring-track" cx="100" cy="100" r="88" />
-                      <circle id="pomo-ring-fill" class="pomo-ring-fill" cx="100" cy="100" r="88" />
-                    </svg>
-                    <div class="pomo-ring-center">
-                      <span id="pomo-ring-phase" class="pomo-ring-phase">FOCO</span>
-                      <div id="pomo-display" class="pomo-display">25:00</div>
-                      <div id="pomo-subtitle" class="pomo-subtitle">25 min · pronto</div>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="pomo-controls">
-                  <button id="pomo-toggle" class="pomo-btn pomo-btn-primary">▶ Iniciar</button>
-                  <button id="pomo-reset" class="pomo-btn" title="Zerar timer atual">↺ Reiniciar</button>
-                  <button id="pomo-skip" class="pomo-btn" title="Avançar para a próxima fase">⏭ Pular</button>
-                </div>
-
-                <div class="pomo-settings">
-                  <div class="pomo-stepper-group">
-                    <span class="pomo-stepper-label">Foco</span>
-                    <div class="pomo-stepper">
-                      <button type="button" class="pomo-step-btn" data-step-phase="focus" data-step="-1" aria-label="Diminuir foco">−</button>
-                      <input id="pomo-input-focus" type="number" min="1" max="120" value="25" aria-label="Minutos de foco" />
-                      <span class="pomo-unit">m</span>
-                      <button type="button" class="pomo-step-btn" data-step-phase="focus" data-step="1" aria-label="Aumentar foco">+</button>
-                    </div>
-                  </div>
-
-                  <div class="pomo-stepper-group">
-                    <span class="pomo-stepper-label">Pausa curta</span>
-                    <div class="pomo-stepper">
-                      <button type="button" class="pomo-step-btn" data-step-phase="short" data-step="-1" aria-label="Diminuir pausa curta">−</button>
-                      <input id="pomo-input-short" type="number" min="1" max="60" value="5" aria-label="Minutos de pausa curta" />
-                      <span class="pomo-unit">m</span>
-                      <button type="button" class="pomo-step-btn" data-step-phase="short" data-step="1" aria-label="Aumentar pausa curta">+</button>
-                    </div>
-                  </div>
-
-                  <div class="pomo-stepper-group">
-                    <span class="pomo-stepper-label">Pausa longa</span>
-                    <div class="pomo-stepper">
-                      <button type="button" class="pomo-step-btn" data-step-phase="long" data-step="-1" aria-label="Diminuir pausa longa">−</button>
-                      <input id="pomo-input-long" type="number" min="1" max="90" value="15" aria-label="Minutos de pausa longa" />
-                      <span class="pomo-unit">m</span>
-                      <button type="button" class="pomo-step-btn" data-step-phase="long" data-step="1" aria-label="Aumentar pausa longa">+</button>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="pomo-footer-row">
-                  <label class="pomo-auto-row">
-                    <input id="pomo-auto-start" type="checkbox" />
-                    <span>Auto-iniciar próxima fase</span>
-                  </label>
-                  <span class="pomo-kbd-hint">Espaço: iniciar / pausar</span>
-                </div>
-              </div>
-
-              <div id="pomo-resizer" class="pane-resizer pomo-resizer" role="separator" aria-orientation="vertical" title="Arraste para redimensionar · Duplo clique para resetar"></div>
-
-              <!-- Modifiable Time-Split Productivity List -->
-              <div id="pomo-planner-card" class="pomo-planner-card">
-                <div class="pomo-header">
-                  <div class="pomo-title-wrap">
-                    <span class="pomo-title">Blocos de tempo</span>
-                    <span id="pomo-list-summary" class="stat-mono pomo-list-summary">4 blocos · 80 min</span>
-                  </div>
-                  <div class="pomo-planner-actions">
-                    <button id="pomo-list-sample" class="mini-btn" type="button" title="Carregar exemplo editável">Exemplo</button>
-                    <button id="pomo-list-clear-done" class="mini-btn" type="button" title="Remover tarefas concluídas">Limpar</button>
-                  </div>
-                </div>
-
-                <p class="pomo-planner-desc">
-                  Divida sua escrita em etapas confortáveis. Edite direto na linha ou clique em <strong>▶</strong> para focar no bloco.
-                </p>
-
-                <div id="pomo-task-list" class="pomo-task-list" role="list"></div>
-
-                <form id="pomo-add-form" class="pomo-add-form">
-                  <input
-                    id="pomo-new-title"
-                    class="pomo-new-title"
-                    type="text"
-                    maxlength="80"
-                    placeholder="Nova etapa (ex.: Revisar conclusões)..."
-                    aria-label="Nome do novo bloco"
-                  />
-                  <div class="pomo-new-mins-wrap" title="Tempo do bloco em minutos">
-                    <input
-                      id="pomo-new-mins"
-                      class="pomo-new-mins"
-                      type="number"
-                      min="1"
-                      max="180"
-                      value="25"
-                      aria-label="Minutos do novo bloco"
-                    />
-                    <span class="pomo-unit">m</span>
-                  </div>
-                  <button type="submit" class="pomo-add-btn">+ Bloco</button>
-                </form>
-
-                <div class="pomo-planner-footer">
-                  <span id="pomo-list-progress" class="stat-mono pomo-list-progress">0/4 concluídos</span>
-                  <span id="pomo-list-remaining" class="stat-mono pomo-list-remaining">80 min restantes</span>
-                </div>
-              </div>
-            </div>
+            <div id="editor-host" class="editor-host"></div>
           </section>
         </div>
       </main>
@@ -448,28 +395,14 @@
             <span id="graph-stats" class="stat-mono">0 notas · 0 conexões</span>
           </div>
           <div class="graph-controls">
-            <span class="graph-hint">Use [[Nome da Nota]] para conectar · Clique no nó para abrir</span>
+            <div class="segmented graph-scope-seg" role="group" aria-label="Escopo do grafo">
+              <button id="btn-graph-global" class="seg-btn active" type="button" title="Mostrar todas as notas do cofre">Global</button>
+              <button id="btn-graph-local" class="seg-btn" type="button" title="Mostrar apenas conexões da nota atual">Local</button>
+            </div>
+            <button id="btn-graph-depth" class="mini-btn hidden" type="button" title="Alternar profundidade do Grafo Local (1 ou 2 saltos)">1 salto</button>
+            <span class="graph-hint">Clique no nó para abrir</span>
             <button id="btn-graph-refresh" class="mini-btn" title="Recarregar grafo">↻</button>
             <button id="btn-graph-close" class="mini-btn" title="Fechar grafo (Esc)">✕</button>
-          </div>
-        </div>
-        <div
-          id="graph-pomodoro-bar"
-          class="pomodoro-global-bar hidden"
-          role="progressbar"
-          aria-label="Progresso do Pomodoro"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-valuenow="0"
-        >
-          <div class="pomodoro-global-track">
-            <div id="graph-pomodoro-fill" class="pomodoro-global-fill"></div>
-          </div>
-          <div id="graph-pomodoro-tooltip" class="pomodoro-hover-tip" aria-hidden="true">
-            <span id="graph-pomodoro-phase" class="pomodoro-tip-phase">FOCO</span>
-            <span class="pomodoro-tip-sep">·</span>
-            <span id="graph-pomodoro-time" class="pomodoro-tip-time">25:00</span>
-            <span id="graph-pomodoro-task" class="pomodoro-tip-task hidden"></span>
           </div>
         </div>
         <div class="graph-canvas-wrap">
@@ -477,6 +410,40 @@
         </div>
       </div>
     </div>
+
+    <!-- Quick Switcher Modal (Ctrl+K) -->
+    <div id="quick-switcher-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Abrir nota rápida">
+      <div class="quick-modal">
+        <div class="quick-input-wrap">
+          <svg class="quick-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <circle cx="7.2" cy="7.2" r="4.5"/>
+            <path d="m10.7 10.7 2.8 2.8"/>
+          </svg>
+          <input id="qs-input" class="quick-input" type="text" placeholder="Ir para nota ou criar nova..." autocomplete="off" />
+          <kbd class="dropdown-kbd">Esc</kbd>
+        </div>
+        <div id="qs-list" class="quick-list" role="listbox"></div>
+        <div class="quick-footer">
+          <span><kbd>↑↓</kbd> navegar</span>
+          <span><kbd>Enter</kbd> abrir ou criar</span>
+          <span><kbd>Esc</kbd> fechar</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Move Entry Folder Picker Modal -->
+    <div id="move-modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Mover para pasta">
+      <div class="quick-modal move-modal">
+        <div class="move-modal-head">
+          <span id="move-modal-title" class="move-modal-title">Mover para pasta…</span>
+          <button id="btn-move-close" class="mini-btn" type="button" title="Fechar (Esc)">✕</button>
+        </div>
+        <div id="move-folder-list" class="quick-list"></div>
+      </div>
+    </div>
+
+    <!-- Vault Tree Context Menu -->
+    <div id="vault-context-menu" class="dropdown-panel context-menu hidden" role="menu"></div>
 
     <!-- Interactive Daijiro Companion Popover -->
     <div id="daijiro-popover" class="daijiro-popover hidden" role="dialog" aria-label="Cantinho do Daijiro">
@@ -550,11 +517,5 @@
   <!-- Hidden file input fallback when opened in a regular browser -->
   <input id="browser-file-input" type="file" accept=".md,.markdown,.txt" hidden />
 
-  <script src="sound.js"></script>
-  <script src="daijiro.js"></script>
-  <script src="markdown.js"></script>
-  <script src="graph.js"></script>
-  <script src="pomodoro.js"></script>
-  <script src="app.js"></script>
 </body>
 </html>

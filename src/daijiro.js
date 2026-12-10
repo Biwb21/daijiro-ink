@@ -1,5 +1,7 @@
+import { DaijiroSound } from "./sound.js";
+
 // Daijiro — Companheiro vivo em pixel-art 32x32 fiel ao gatinho frajola do Daijiro Ink
-window.DaijiroCompanion = (() => {
+export const DaijiroCompanion = (() => {
   const GRID = 32;
 
   const PALETTE = {
@@ -795,8 +797,8 @@ window.DaijiroCompanion = (() => {
         spawnParticle("spark", 10, 6, -0.15, -0.35, 16);
         spawnParticle("spark", 20, 6, 0.15, -0.35, 16);
         showBubble(`${m} palavras! Bom ritmo ✦`, 3000);
-        if (window.DaijiroSound && window.DaijiroSound.playMilestone) {
-          window.DaijiroSound.playMilestone();
+        if (DaijiroSound && DaijiroSound.playMilestone) {
+          DaijiroSound.playMilestone();
         }
         break;
       }

@@ -1,3 +1,4 @@
+
 # Daijiro Ink
 
 **Daijiro Ink** é um editor de texto Markdown minimalista para Linux, inspirado na escrita sem distrações do **Apostrophe**, na organização por pastas e conexões do **Obsidian** e na identidade visual monocromática 8-bit do **Daijiro Desk**.

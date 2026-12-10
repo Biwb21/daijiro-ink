@@ -32,6 +32,17 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Build frontend with Vite
+        run: |
+          npm ci
+          npm run build
+
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
@@ -62,7 +73,7 @@ jobs:
     steps:
       - name: Install build dependencies
         run: |
-          pacman -Syu --noconfirm git rust gtk3 webkit2gtk-4.1
+          pacman -Syu --noconfirm git rust gtk3 webkit2gtk-4.1 nodejs npm
 
       - name: Checkout repository
         uses: actions/checkout@v4

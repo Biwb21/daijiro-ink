@@ -1,5 +1,5 @@
 // Sintetizador 8-bit em Web Audio API (zero dependências externas, 100% offline)
-window.DaijiroSound = (() => {
+export const DaijiroSound = (() => {
   let ctx = null;
   let enabled = true;
 
@@ -49,7 +49,6 @@ window.DaijiroSound = (() => {
     },
     playPet() {
       if (!enabled) return;
-      // Soft warm purr-chime
       playTone(587.33, 0.0, 0.065, "triangle", 0.048);
       playTone(783.99, 0.055, 0.075, "triangle", 0.05);
       playTone(1046.5, 0.115, 0.11, "sine", 0.045);
