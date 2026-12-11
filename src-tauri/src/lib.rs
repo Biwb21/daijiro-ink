@@ -723,6 +723,48 @@ fn create_vault_note(
     })
 }
 
+fn sanitize_entry_name(raw: &str) -> String {
+    let filtered: String = raw
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .collect();
+    filtered.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[tauri::command]
+fn create_untitled_vault_note(
+    index_state: State<'_, VaultIndexState>,
+    dir_path: String,
+) -> Result<FilePayload, String> {
+    let dir = PathBuf::from(&dir_path);
+    if !dir.is_dir() {
+        return Err("Pasta de destino não encontrada.".to_string());
+    }
+
+    let mut counter: usize = 1;
+    let target = loop {
+        let candidate_name = if counter == 1 {
+            "Sem título.md".to_string()
+        } else {
+            format!("Sem título {counter}.md")
+        };
+        let candidate = dir.join(&candidate_name);
+        if !candidate.exists() {
+            break candidate;
+        }
+        counter += 1;
+    };
+
+    fs::write(&target, "").map_err(|e| format!("Erro ao criar nota: {e}"))?;
+    invalidate_vault_index(&index_state);
+
+    Ok(FilePayload {
+        path: target.to_string_lossy().to_string(),
+        name: file_name_from_path(&target),
+        content: String::new(),
+    })
+}
+
 #[tauri::command]
 fn create_vault_folder(
     index_state: State<'_, VaultIndexState>,
@@ -743,17 +785,27 @@ fn create_vault_folder(
 #[tauri::command]
 fn rename_vault_entry(
     index_state: State<'_, VaultIndexState>,
-    vault_path: String,
+    vault_path: Option<String>,
     old_path: String,
     new_name: String,
 ) -> Result<RenameMoveResult, String> {
-    let vault = PathBuf::from(&vault_path);
+    let vault_opt = vault_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
     let old_pb = PathBuf::from(&old_path);
-    if !old_pb.exists() || !old_pb.starts_with(&vault) || old_pb == vault {
+    if !old_pb.exists() {
         return Err("Item inválido para renomear.".to_string());
     }
+    if let Some(ref vault) = vault_opt {
+        if !old_pb.starts_with(vault) || &old_pb == vault {
+            return Err("Item inválido para renomear.".to_string());
+        }
+    } else if old_pb.is_dir() {
+        return Err("Não é possível renomear esta pasta sem cofre.".to_string());
+    }
 
-    let clean = new_name.trim().replace(['/', '\\'], "-");
+    let clean = sanitize_entry_name(&new_name);
     if clean.is_empty() || clean == "." || clean == ".." {
         return Err("Nome inválido.".to_string());
     }
@@ -795,30 +847,34 @@ fn rename_vault_entry(
 
     let mut updated_links = 0;
     if !is_dir {
-        let new_stem = new_pb
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_string();
-        if !old_stem.is_empty()
-            && !new_stem.is_empty()
-            && old_stem.to_lowercase() != new_stem.to_lowercase()
-        {
-            let mut files = Vec::new();
-            collect_note_files(&vault, 0, &mut files);
-            for file_path in files {
-                if let Ok(content) = fs::read_to_string(&file_path) {
-                    let (rewritten, count) = rewrite_wikilinks(&content, &old_stem, &new_stem);
-                    if count > 0 {
-                        let _ = fs::write(&file_path, rewritten);
-                        updated_links += count;
+        if let Some(ref vault) = vault_opt {
+            let new_stem = new_pb
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_string();
+            if !old_stem.is_empty()
+                && !new_stem.is_empty()
+                && old_stem.to_lowercase() != new_stem.to_lowercase()
+            {
+                let mut files = Vec::new();
+                collect_note_files(vault, 0, &mut files);
+                for file_path in files {
+                    if let Ok(content) = fs::read_to_string(&file_path) {
+                        let (rewritten, count) = rewrite_wikilinks(&content, &old_stem, &new_stem);
+                        if count > 0 {
+                            let _ = fs::write(&file_path, rewritten);
+                            updated_links += count;
+                        }
                     }
                 }
             }
         }
     }
 
-    invalidate_vault_index(&index_state);
+    if vault_opt.is_some() {
+        invalidate_vault_index(&index_state);
+    }
 
     Ok(RenameMoveResult {
         old_path,
@@ -1011,6 +1067,7 @@ pub fn run() {
             list_vault_tree,
             search_vault_content,
             create_vault_note,
+            create_untitled_vault_note,
             create_vault_folder,
             rename_vault_entry,
             move_vault_entry,

@@ -55,6 +55,9 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
 
   // DOM Elements
   const editorHost = document.getElementById("editor-host");
+  const noteTitleInput = document.getElementById("note-title-input");
+  const selectionMenu = document.getElementById("selection-menu");
+  const selectionButtons = Array.from(document.querySelectorAll("#selection-menu .sel-btn"));
   const workspace = document.getElementById("workspace");
   const docTitleEl = document.getElementById("doc-title");
   const docTitleBtn = document.getElementById("doc-title-btn");
@@ -134,6 +137,14 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
   const btnMoveClose = document.getElementById("btn-move-close");
   const vaultContextMenu = document.getElementById("vault-context-menu");
 
+  // Reusable Daijiro Desk Dialog Modal
+  const daijiroDialogOverlay = document.getElementById("daijiro-dialog-overlay");
+  const daijiroDialogTitle = document.getElementById("daijiro-dialog-title");
+  const daijiroDialogMessage = document.getElementById("daijiro-dialog-message");
+  const daijiroDialogInput = document.getElementById("daijiro-dialog-input");
+  const daijiroDialogCancel = document.getElementById("daijiro-dialog-cancel");
+  const daijiroDialogConfirm = document.getElementById("daijiro-dialog-confirm");
+
   // Graph Overlay Elements
   const graphOverlay = document.getElementById("graph-overlay");
   const graphCanvas = document.getElementById("graph-canvas");
@@ -171,7 +182,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
   // App State
   const state = {
     path: null,
-    name: "sem-titulo.md",
+    name: "Sem título.md",
     dirty: false,
     sound_enabled: true,
     focus_mode: false,
@@ -201,6 +212,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
   let enterPulseTimer = null;
   let wheelZoomAccum = 0;
   let lastWordCount = 0;
+  let titleCommitInFlight = false;
 
   // ---------- CodeMirror 6 Instance + Live Preview + [[ Autocomplete ----------
   function resolveImageSrc(src) {
@@ -246,6 +258,9 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     onCursorChange() {
       // Typewriter centering is handled inside editor.js
     },
+    onSelectionChange(info) {
+      updateSelectionMenu(info);
+    },
     onEnter() {
       DaijiroSound.playEnter();
       daijiroOnEnter();
@@ -276,6 +291,154 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
 
   const wikilinkAcExt = createWikilinkAutocomplete(getVaultNoteCompletions);
   cmEditor.setAutocompleteExtension(wikilinkAcExt);
+
+  // ---------- Selection Bubble Menu ----------
+  function hideSelectionMenu() {
+    if (selectionMenu) selectionMenu.classList.add("hidden");
+  }
+
+  function updateSelectionMenu(info) {
+    if (!selectionMenu) return;
+    if (
+      !info ||
+      !info.start ||
+      !info.end ||
+      (daijiroDialogOverlay && !daijiroDialogOverlay.classList.contains("hidden")) ||
+      (quickSwitcherOverlay && !quickSwitcherOverlay.classList.contains("hidden")) ||
+      (moveModalOverlay && !moveModalOverlay.classList.contains("hidden")) ||
+      (graphOverlay && !graphOverlay.classList.contains("hidden"))
+    ) {
+      hideSelectionMenu();
+      return;
+    }
+
+    selectionMenu.classList.remove("hidden");
+    const rect = selectionMenu.getBoundingClientRect();
+    const topY = Math.min(info.start.top, info.end.top);
+    const bottomY = Math.max(info.start.bottom, info.end.bottom);
+    const midX = (info.start.left + info.end.right) / 2;
+
+    let left = midX - rect.width / 2;
+    left = Math.max(10, Math.min(window.innerWidth - rect.width - 10, left));
+
+    let top = topY - rect.height - 10;
+    if (top < 10) {
+      top = bottomY + 10;
+    }
+    top = Math.min(window.innerHeight - rect.height - 10, Math.max(10, top));
+
+    selectionMenu.style.left = `${Math.round(left)}px`;
+    selectionMenu.style.top = `${Math.round(top)}px`;
+  }
+
+  // ---------- Reusable Daijiro Desk Modals (Zero Native Prompt/Confirm) ----------
+  let activeDialogCleanup = null;
+
+  function openDaijiroDialog({
+    mode = "confirm",
+    title = "",
+    message = "",
+    placeholder = "",
+    defaultValue = "",
+    confirmLabel = "Confirmar",
+    cancelLabel = "Cancelar",
+    danger = false,
+  }) {
+    if (!daijiroDialogOverlay) {
+      return Promise.resolve(mode === "input" ? null : false);
+    }
+    if (activeDialogCleanup) {
+      activeDialogCleanup(mode === "input" ? null : false);
+    }
+    closeAllMenus();
+    hideSelectionMenu();
+
+    return new Promise((resolve) => {
+      let settled = false;
+      daijiroDialogTitle.textContent = title;
+
+      if (message) {
+        daijiroDialogMessage.textContent = message;
+        daijiroDialogMessage.classList.remove("hidden");
+      } else {
+        daijiroDialogMessage.textContent = "";
+        daijiroDialogMessage.classList.add("hidden");
+      }
+
+      if (mode === "input") {
+        daijiroDialogInput.value = defaultValue || "";
+        daijiroDialogInput.placeholder = placeholder || "";
+        daijiroDialogInput.classList.remove("hidden");
+      } else {
+        daijiroDialogInput.value = "";
+        daijiroDialogInput.classList.add("hidden");
+      }
+
+      daijiroDialogCancel.textContent = cancelLabel;
+      daijiroDialogConfirm.textContent = confirmLabel;
+      daijiroDialogConfirm.classList.toggle("danger", Boolean(danger));
+      daijiroDialogConfirm.classList.toggle("primary", !danger);
+
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        activeDialogCleanup = null;
+        daijiroDialogOverlay.classList.add("hidden");
+        daijiroDialogOverlay.removeEventListener("click", onOverlayClick);
+        daijiroDialogCancel.removeEventListener("click", onCancel);
+        daijiroDialogConfirm.removeEventListener("click", onConfirm);
+        document.removeEventListener("keydown", onKeyDown, true);
+        resolve(value);
+      };
+
+      const onCancel = () => finish(mode === "input" ? null : false);
+      const onConfirm = () => {
+        if (mode === "input") {
+          finish(daijiroDialogInput.value);
+        } else {
+          finish(true);
+        }
+      };
+      const onOverlayClick = (e) => {
+        if (e.target === daijiroDialogOverlay) onCancel();
+      };
+      const onKeyDown = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          onCancel();
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          e.stopPropagation();
+          onConfirm();
+        }
+      };
+
+      activeDialogCleanup = finish;
+      daijiroDialogOverlay.addEventListener("click", onOverlayClick);
+      daijiroDialogCancel.addEventListener("click", onCancel);
+      daijiroDialogConfirm.addEventListener("click", onConfirm);
+      document.addEventListener("keydown", onKeyDown, true);
+      daijiroDialogOverlay.classList.remove("hidden");
+
+      requestAnimationFrame(() => {
+        if (mode === "input") {
+          daijiroDialogInput.focus();
+          daijiroDialogInput.select();
+        } else {
+          daijiroDialogConfirm.focus();
+        }
+      });
+    });
+  }
+
+  function showInputDialog(opts) {
+    return openDaijiroDialog({ ...opts, mode: "input" });
+  }
+
+  function showConfirmDialog(opts) {
+    return openDaijiroDialog({ ...opts, mode: "confirm" });
+  }
 
   // ---------- Toast & Save Indicator ----------
   function showToast(message) {
@@ -315,6 +478,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     if (vaultContextMenu && vaultContextMenu !== except) {
       vaultContextMenu.classList.add("hidden");
     }
+    hideSelectionMenu();
   }
 
   function toggleMenu(panel, btn) {
@@ -545,8 +709,33 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     updateTitle();
   }
 
+  function stripNoteExtension(name) {
+    return String(name || "Sem título").replace(/\.(md|markdown|txt)$/i, "");
+  }
+
+  function sanitizeFileName(raw) {
+    return String(raw || "")
+      .replace(/[/\\:*?"<>|]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function focusNoteTitle() {
+    if (!noteTitleInput) {
+      cmEditor.focus();
+      return;
+    }
+    requestAnimationFrame(() => {
+      noteTitleInput.focus();
+      noteTitleInput.select();
+    });
+  }
+
   function updateTitle() {
     docTitleEl.textContent = state.name;
+    if (noteTitleInput && document.activeElement !== noteTitleInput) {
+      noteTitleInput.value = stripNoteExtension(state.name);
+    }
     dirtyDot.classList.toggle("visible", state.dirty);
     if (state.dirty && saveIndicator) {
       saveIndicator.classList.add("hidden");
@@ -788,8 +977,14 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     }
     if (state.dirty && state.path) {
       await saveDocument(false, true);
-    } else if (state.dirty && !confirm("Há alterações não salvas. Abrir outra nota mesmo assim?")) {
-      return;
+    } else if (state.dirty) {
+      const ok = await showConfirmDialog({
+        title: "Alterações não salvas",
+        message: "Há alterações não salvas neste rascunho. Abrir outra nota mesmo assim?",
+        confirmLabel: "Abrir outra nota",
+        danger: true,
+      });
+      if (!ok) return;
     }
     try {
       const res = await invoke("read_markdown_path", { path: filePath });
@@ -804,17 +999,48 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     }
   }
 
-  async function createVaultNotePrompt(defaultName = "", targetDir = null) {
+  async function createUntitledNote(targetDir = null) {
     if (!invoke || !state.vault_path) {
       showToast("Abra uma pasta no painel Pastas primeiro");
       return;
     }
-    const name = defaultName || prompt("Nome da nova nota (ex.: Ideias de Física):");
-    if (!name || !name.trim()) return;
+    if (state.dirty && state.path) {
+      await saveDocument(false, true);
+    } else if (state.dirty) {
+      const ok = await showConfirmDialog({
+        title: "Alterações não salvas",
+        message: "Há alterações não salvas neste rascunho. Criar nova nota mesmo assim?",
+        confirmLabel: "Criar nova nota",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    try {
+      const res = await invoke("create_untitled_vault_note", {
+        dirPath: targetDir || state.vault_path,
+      });
+      setDocument(res.content, res.name, res.path, false);
+      await refreshVault(false);
+      focusNoteTitle();
+    } catch (err) {
+      showToast(String(err));
+    }
+  }
+
+  async function createVaultNoteByName(noteName, targetDir = null) {
+    if (!invoke || !state.vault_path) {
+      showToast("Abra uma pasta no painel Pastas primeiro");
+      return;
+    }
+    const clean = sanitizeFileName(noteName);
+    if (!clean) return;
+    if (state.dirty && state.path) {
+      await saveDocument(false, true);
+    }
     try {
       const res = await invoke("create_vault_note", {
         dirPath: targetDir || state.vault_path,
-        fileName: name.trim(),
+        fileName: clean,
       });
       setDocument(res.content, res.name, res.path, false);
       await refreshVault(false);
@@ -830,15 +1056,20 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
       showToast("Abra uma pasta no painel Pastas primeiro");
       return;
     }
-    const name = prompt("Nome da nova subpasta:");
-    if (!name || !name.trim()) return;
+    const name = await showInputDialog({
+      title: "Nova pasta",
+      placeholder: "Nome da nova subpasta…",
+      confirmLabel: "Criar pasta",
+    });
+    const clean = sanitizeFileName(name);
+    if (!clean) return;
     try {
       await invoke("create_vault_folder", {
         dirPath: targetDir || state.vault_path,
-        folderName: name.trim(),
+        folderName: clean,
       });
       await refreshVault(false);
-      showToast(`Pasta criada: ${name.trim()}`);
+      showToast(`Pasta criada: ${clean}`);
     } catch (err) {
       showToast(String(err));
     }
@@ -848,12 +1079,15 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     if (!invoke || !state.vault_path) return;
     const currentDisplay = node.is_dir
       ? node.name
-      : node.name.replace(/\.(md|markdown)$/i, "");
-    const nextName = prompt(
-      node.is_dir ? "Novo nome da pasta:" : "Novo nome da nota:",
-      currentDisplay
-    );
-    if (!nextName || !nextName.trim() || nextName.trim() === currentDisplay) return;
+      : stripNoteExtension(node.name);
+    const nextName = await showInputDialog({
+      title: node.is_dir ? "Renomear pasta" : "Renomear nota",
+      defaultValue: currentDisplay,
+      placeholder: node.is_dir ? "Nome da pasta" : "Nome da nota",
+      confirmLabel: "Renomear",
+    });
+    const clean = sanitizeFileName(nextName);
+    if (!clean || clean === currentDisplay) return;
 
     if (state.dirty && state.path) {
       await saveDocument(false, true);
@@ -863,7 +1097,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
       const res = await invoke("rename_vault_entry", {
         vaultPath: state.vault_path,
         oldPath: node.path,
-        newName: nextName.trim(),
+        newName: clean,
       });
       if (state.path === res.old_path) {
         state.path = res.new_path;
@@ -895,8 +1129,16 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
 
   async function deleteVaultEntryPrompt(node) {
     if (!invoke || !state.vault_path) return;
-    const label = node.is_dir ? `a pasta "${node.name}" e todo o seu conteúdo` : `a nota "${node.name}"`;
-    if (!confirm(`Excluir permanentemente ${label}?`)) return;
+    const label = node.is_dir
+      ? `a pasta "${node.name}" e todo o seu conteúdo`
+      : `a nota "${node.name}"`;
+    const confirmed = await showConfirmDialog({
+      title: node.is_dir ? "Excluir pasta?" : "Excluir nota?",
+      message: `Excluir permanentemente ${label}? Esta ação não pode ser desfeita.`,
+      confirmLabel: "Excluir",
+      danger: true,
+    });
+    if (!confirmed) return;
     try {
       await invoke("delete_vault_entry", {
         vaultPath: state.vault_path,
@@ -995,7 +1237,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     };
 
     if (node.is_dir) {
-      addItem("Nova nota aqui", () => createVaultNotePrompt("", node.path));
+      addItem("Nova nota aqui", () => createUntitledNote(node.path));
       addItem("Nova subpasta", () => createVaultFolderPrompt(node.path));
       addDivider();
       addItem("Renomear pasta", () => renameVaultEntryPrompt(node));
@@ -1216,7 +1458,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     if (!item) return;
     closeQuickSwitcher();
     if (item.type === "create") {
-      await createVaultNotePrompt(item.label);
+      await createVaultNoteByName(item.label);
     } else if (item.path) {
       await openVaultNotePath(item.path);
     }
@@ -1250,8 +1492,15 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     );
     if (match) {
       await openVaultNotePath(match.path);
-    } else if (confirm(`A nota "${clean}" ainda não existe no cofre. Criar agora?`)) {
-      await createVaultNotePrompt(clean);
+    } else {
+      const ok = await showConfirmDialog({
+        title: "Nota não encontrada",
+        message: `A nota "${clean}" ainda não existe no cofre. Criar agora?`,
+        confirmLabel: "Criar nota",
+      });
+      if (ok) {
+        await createVaultNoteByName(clean);
+      }
     }
   }
 
@@ -1337,8 +1586,13 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
       if (node.exists && node.path) {
         await openVaultNotePath(node.path);
       } else if (!node.exists && state.vault_path) {
-        if (confirm(`Criar a nota "${node.label}" no cofre?`)) {
-          await createVaultNotePrompt(node.label);
+        const ok = await showConfirmDialog({
+          title: "Criar nota?",
+          message: `Criar a nota "${node.label}" no cofre?`,
+          confirmLabel: "Criar nota",
+        });
+        if (ok) {
+          await createVaultNoteByName(node.label);
         }
       }
     });
@@ -1404,26 +1658,40 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
 
   function setDocument(content, name, path, dirty = false, moveCursorEnd = false) {
     clearTimeout(autoSaveTimer);
-    state.name = name || "sem-titulo.md";
+    state.name = name || "Sem título.md";
     state.path = path || null;
     state.dirty = dirty;
     if (state.path) {
       clearLocalDraft();
     }
+    hideSelectionMenu();
     cmEditor.setValue(content, moveCursorEnd);
+    if (noteTitleInput) {
+      noteTitleInput.value = stripNoteExtension(state.name);
+    }
     updateTitle();
     updateStats(content);
     persistPrefsNow();
   }
 
-  function newDocument() {
-    if (state.dirty && !confirm("Há alterações não salvas. Criar um novo documento mesmo assim?")) {
+  async function newDocument() {
+    if (invoke && state.vault_path) {
+      await createUntitledNote();
       return;
     }
+    if (state.dirty) {
+      const ok = await showConfirmDialog({
+        title: "Alterações não salvas",
+        message: "Há alterações não salvas neste rascunho. Criar um novo documento mesmo assim?",
+        confirmLabel: "Novo documento",
+        danger: true,
+      });
+      if (!ok) return;
+    }
     clearLocalDraft();
-    setDocument("", "sem-titulo.md", null, false);
+    setDocument("", "Sem título.md", null, false);
     renderVaultTree();
-    cmEditor.focus();
+    focusNoteTitle();
     showToast("Novo documento pronto");
   }
 
@@ -1547,7 +1815,15 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     }
 
     if (e.key === "Escape") {
+      if (daijiroDialogOverlay && !daijiroDialogOverlay.classList.contains("hidden")) {
+        return;
+      }
       closeAllMenus();
+      if (selectionMenu && !selectionMenu.classList.contains("hidden")) {
+        hideSelectionMenu();
+        cmEditor.focus();
+        return;
+      }
       if (quickSwitcherOverlay && !quickSwitcherOverlay.classList.contains("hidden")) {
         closeQuickSwitcher();
         cmEditor.focus();
@@ -1749,7 +2025,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
   });
 
   btnVaultOpen.addEventListener("click", pickVaultFolder);
-  btnVaultNewNote.addEventListener("click", () => createVaultNotePrompt());
+  btnVaultNewNote.addEventListener("click", () => createUntitledNote());
   btnVaultNewDir.addEventListener("click", () => createVaultFolderPrompt());
   btnVaultRefresh.addEventListener("click", () => refreshVault(true));
   vaultSearch.addEventListener("input", renderVaultTree);
@@ -1899,7 +2175,118 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
   if (typeof ResizeObserver === "function" && workspace) {
     new ResizeObserver(updateCompactMode).observe(workspace);
   }
-  window.addEventListener("resize", updateCompactMode);
+  window.addEventListener("resize", () => {
+    updateCompactMode();
+    hideSelectionMenu();
+  });
+
+  // ---------- Inline Note Title (Obsidian Style) ----------
+  async function commitInlineTitle(moveFocusToEditor = false) {
+    if (!noteTitleInput || titleCommitInFlight) return;
+    titleCommitInFlight = true;
+    try {
+      const currentBase = stripNoteExtension(state.name);
+      const clean = sanitizeFileName(noteTitleInput.value);
+
+      if (!clean) {
+        noteTitleInput.value = currentBase;
+      } else if (clean !== currentBase) {
+        if (invoke && state.path) {
+          if (state.dirty) {
+            await saveDocument(false, true);
+          }
+          const insideVault = Boolean(state.vault_path && state.path.startsWith(state.vault_path));
+          const res = await invoke("rename_vault_entry", {
+            vaultPath: insideVault ? state.vault_path : null,
+            oldPath: state.path,
+            newName: clean,
+          });
+          state.path = res.new_path;
+          state.name = res.new_name;
+          clearLocalDraft();
+          updateTitle();
+          persistPrefsNow();
+          if (insideVault) {
+            await refreshVault(false);
+          }
+        } else {
+          const extMatch = /\.(md|markdown|txt)$/i.exec(state.name);
+          const ext = extMatch ? extMatch[0] : ".md";
+          state.name = `${clean}${ext}`;
+          updateTitle();
+          persistPrefsNow();
+        }
+      }
+
+      if (moveFocusToEditor) {
+        DaijiroSound.playEnter();
+        cmEditor.focusStart();
+      }
+    } catch (err) {
+      showToast(String(err));
+      if (noteTitleInput) {
+        noteTitleInput.value = stripNoteExtension(state.name);
+      }
+    } finally {
+      titleCommitInFlight = false;
+    }
+  }
+
+  if (noteTitleInput) {
+    noteTitleInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commitInlineTitle(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        noteTitleInput.value = stripNoteExtension(state.name);
+        cmEditor.focus();
+      }
+    });
+    noteTitleInput.addEventListener("blur", () => {
+      commitInlineTitle(false);
+    });
+  }
+
+  // ---------- Floating Selection Bubble Menu Actions ----------
+  if (selectionMenu) {
+    selectionMenu.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+    });
+  }
+
+  function handleSelectionAction(action) {
+    switch (action) {
+      case "bold":
+        cmEditor.wrapSelection("**", "**", "negrito");
+        break;
+      case "italic":
+        cmEditor.wrapSelection("*", "*", "itálico");
+        break;
+      case "strike":
+        cmEditor.wrapSelection("~~", "~~", "tachado");
+        break;
+      case "code":
+        cmEditor.wrapSelection("`", "`", "código");
+        break;
+      case "heading":
+        cmEditor.cycleHeading();
+        break;
+      case "quote":
+        cmEditor.toggleLinePrefix("> ");
+        break;
+      case "wikilink":
+        cmEditor.wrapSelection("[[", "]]", "Nota");
+        break;
+      case "link":
+        cmEditor.insertMarkdownLink();
+        break;
+    }
+  }
+
+  selectionButtons.forEach((btn) => {
+    btn.addEventListener("click", () => handleSelectionAction(btn.dataset.sel));
+  });
 
   loadLayoutPrefs();
   applyLayoutPrefs();
@@ -2199,11 +2586,11 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
         draft = localStorage.getItem(AUTOSAVE_KEY);
       } catch (_) {}
       if (draft) {
-        setDocument(draft, "sem-titulo.md", null, false, true);
+        setDocument(draft, "Sem título.md", null, false, true);
       } else {
         setDocument(
           "# Daijiro Ink\n\nEscreva sem distrações e conecte suas ideias com [[Links entre Notas]].\n\n- [ ] Abrir uma pasta em **Pastas** (`Ctrl+B`)\n- [ ] Visualizar as conexões no **Grafo** (`Ctrl+G`)\n- [ ] Testar o modo **Centro** (`Ctrl+Shift+T`) para manter a linha no meio da tela\n",
-          "sem-titulo.md",
+          "Sem título.md",
           null,
           false,
           true

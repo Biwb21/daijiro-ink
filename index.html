@@ -378,6 +378,19 @@
               </div>
             </div>
 
+            <div id="note-title-wrap" class="note-title-wrap">
+              <input
+                id="note-title-input"
+                class="note-title-input"
+                type="text"
+                value="Sem título"
+                placeholder="Sem título"
+                autocomplete="off"
+                spellcheck="false"
+                aria-label="Título da nota"
+              />
+            </div>
+
             <div id="editor-host" class="editor-host"></div>
           </section>
         </div>
@@ -438,6 +451,33 @@
         </div>
         <div id="move-folder-list" class="quick-list"></div>
       </div>
+    </div>
+
+    <!-- Reusable Daijiro Desk Input / Confirm Modal -->
+    <div id="daijiro-dialog-overlay" class="daijiro-dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="daijiro-dialog-title">
+      <div class="daijiro-dialog-card">
+        <div id="daijiro-dialog-title" class="daijiro-dialog-title"></div>
+        <p id="daijiro-dialog-message" class="daijiro-dialog-message hidden"></p>
+        <input id="daijiro-dialog-input" class="daijiro-dialog-input hidden" type="text" autocomplete="off" spellcheck="false" />
+        <div class="daijiro-dialog-actions">
+          <button id="daijiro-dialog-cancel" class="daijiro-dialog-btn" type="button">Cancelar</button>
+          <button id="daijiro-dialog-confirm" class="daijiro-dialog-btn primary" type="button">Confirmar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Selection Bubble Menu -->
+    <div id="selection-menu" class="selection-menu hidden" role="toolbar" aria-label="Formatação da seleção">
+      <button type="button" class="sel-btn sel-bold" data-sel="bold" title="Negrito (**texto**)">B</button>
+      <button type="button" class="sel-btn sel-italic" data-sel="italic" title="Itálico (*texto*)">I</button>
+      <button type="button" class="sel-btn sel-strike" data-sel="strike" title="Tachado (~~texto~~)">S</button>
+      <button type="button" class="sel-btn sel-code" data-sel="code" title="Código inline (`texto`)">&lt;/&gt;</button>
+      <span class="sel-sep" aria-hidden="true"></span>
+      <button type="button" class="sel-btn" data-sel="heading" title="Alternar título (# / ##)">H</button>
+      <button type="button" class="sel-btn" data-sel="quote" title="Citação (> )">&gt;</button>
+      <span class="sel-sep" aria-hidden="true"></span>
+      <button type="button" class="sel-btn" data-sel="wikilink" title="Wikilink ([[nota]])">[[ ]]</button>
+      <button type="button" class="sel-btn" data-sel="link" title="Link Markdown ([texto](url))">Link</button>
     </div>
 
     <!-- Vault Tree Context Menu -->

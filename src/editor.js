@@ -47,6 +47,7 @@ export function createEditor(hostEl, callbacks = {}) {
   let typewriterEnabled = false;
   let typingPulseTimer = null;
   let suppressDocChange = false;
+  let isPointerSelecting = false;
 
   const livePreviewCompartment = new Compartment();
   const autocompleteCompartment = new Compartment();
@@ -230,15 +231,44 @@ export function createEditor(hostEl, callbacks = {}) {
       }
     },
     mousedown(e, v) {
+      isPointerSelecting = true;
+      if (callbacks.onSelectionChange) {
+        callbacks.onSelectionChange(null);
+      }
       if (e.target === v.scrollDOM) {
         requestAnimationFrame(() => v.focus());
       }
     },
   });
 
+  function emitSelection(forceHide = false) {
+    if (!callbacks.onSelectionChange) return;
+    if (forceHide || isPointerSelecting || !view.hasFocus) {
+      callbacks.onSelectionChange(null);
+      return;
+    }
+    const sel = view.state.selection.main;
+    if (sel.empty) {
+      callbacks.onSelectionChange(null);
+      return;
+    }
+    const start = view.coordsAtPos(sel.from);
+    const end = view.coordsAtPos(sel.to);
+    if (!start || !end) {
+      callbacks.onSelectionChange(null);
+      return;
+    }
+    callbacks.onSelectionChange({ from: sel.from, to: sel.to, start, end });
+  }
+
   const updateListener = EditorView.updateListener.of((update) => {
-    if (update.focusChanged && callbacks.onFocusChange) {
-      callbacks.onFocusChange(update.view.hasFocus);
+    if (update.focusChanged) {
+      if (callbacks.onFocusChange) {
+        callbacks.onFocusChange(update.view.hasFocus);
+      }
+      if (!update.view.hasFocus && callbacks.onSelectionChange) {
+        callbacks.onSelectionChange(null);
+      }
     }
 
     if (update.docChanged && !suppressDocChange) {
@@ -251,6 +281,16 @@ export function createEditor(hostEl, callbacks = {}) {
       if (callbacks.onDocChange) {
         callbacks.onDocChange(update.state.doc.toString());
       }
+    }
+
+    const isUserEdit = update.docChanged && update.transactions.some(
+      (tr) => tr.isUserEvent("input") || tr.isUserEvent("delete")
+    );
+
+    if (isUserEdit && !suppressDocChange) {
+      emitSelection(true);
+    } else if ((update.selectionSet || update.docChanged) && !suppressDocChange) {
+      emitSelection(false);
     }
 
     if (update.selectionSet || update.docChanged) {
@@ -294,6 +334,22 @@ export function createEditor(hostEl, callbacks = {}) {
     parent: hostEl,
   });
 
+  window.addEventListener("mouseup", () => {
+    if (!isPointerSelecting) return;
+    isPointerSelecting = false;
+    requestAnimationFrame(() => emitSelection(false));
+  });
+
+  view.scrollDOM.addEventListener(
+    "scroll",
+    () => {
+      if (callbacks.onSelectionChange) {
+        callbacks.onSelectionChange(null);
+      }
+    },
+    { passive: true }
+  );
+
   return {
     view,
     getValue() {
@@ -314,6 +370,13 @@ export function createEditor(hostEl, callbacks = {}) {
       }
     },
     focus() {
+      view.focus();
+    },
+    focusStart() {
+      view.dispatch({
+        selection: EditorSelection.cursor(0),
+        effects: EditorView.scrollIntoView(0, { y: "nearest" }),
+      });
       view.focus();
     },
     hasFocus() {
@@ -352,50 +415,132 @@ export function createEditor(hostEl, callbacks = {}) {
     },
     toggleLinePrefix(prefix) {
       const sel = view.state.selection.main;
-      const line = view.state.doc.lineAt(sel.head);
+      const line = view.state.doc.lineAt(sel.from);
       if (line.text.startsWith(prefix)) {
+        const delta = -prefix.length;
+        const nextAnchor = Math.max(line.from, sel.anchor + delta);
+        const nextHead = Math.max(line.from, sel.head + delta);
         view.dispatch({
           changes: { from: line.from, to: line.from + prefix.length, insert: "" },
+          selection: EditorSelection.range(nextAnchor, nextHead),
           scrollIntoView: true,
         });
       } else {
         // Strip existing heading prefix if toggling between H1/H2
         const headingStrip = /^#{1,6}\s+/.exec(line.text);
         const stripLen = /^#{1,6}\s+$/.test(prefix) && headingStrip ? headingStrip[0].length : 0;
+        const delta = prefix.length - stripLen;
+        const nextAnchor = Math.max(line.from + prefix.length, sel.anchor + delta);
+        const nextHead = Math.max(line.from + prefix.length, sel.head + delta);
         view.dispatch({
           changes: { from: line.from, to: line.from + stripLen, insert: prefix },
-          selection: EditorSelection.cursor(
-            Math.max(line.from + prefix.length, sel.head - stripLen + prefix.length)
-          ),
+          selection: EditorSelection.range(nextAnchor, nextHead),
           scrollIntoView: true,
         });
       }
       view.focus();
     },
+    cycleHeading() {
+      const sel = view.state.selection.main;
+      const line = view.state.doc.lineAt(sel.from);
+      const match = /^(#{1,6})\s+/.exec(line.text);
+      let stripLen = 0;
+      let nextPrefix = "# ";
+      if (match) {
+        stripLen = match[0].length;
+        nextPrefix = match[1].length === 1 ? "## " : "";
+      }
+      const delta = nextPrefix.length - stripLen;
+      const minPos = line.from + nextPrefix.length;
+      const nextAnchor = Math.max(minPos, sel.anchor + delta);
+      const nextHead = Math.max(minPos, sel.head + delta);
+      view.dispatch({
+        changes: { from: line.from, to: line.from + stripLen, insert: nextPrefix },
+        selection: EditorSelection.range(nextAnchor, nextHead),
+        scrollIntoView: true,
+      });
+      view.focus();
+    },
     wrapSelection(before, after = before, fallback = "texto") {
       const sel = view.state.selection.main;
-      const selected = view.state.doc.sliceString(sel.from, sel.to);
-      if (selected) {
-        const insert = `${before}${selected}${after}`;
-        view.dispatch({
-          changes: { from: sel.from, to: sel.to, insert },
-          selection: EditorSelection.range(
-            sel.from + before.length,
-            sel.from + before.length + selected.length
-          ),
-          scrollIntoView: true,
-        });
-      } else {
-        const insert = `${before}${fallback}${after}`;
-        view.dispatch({
-          changes: { from: sel.from, to: sel.to, insert },
-          selection: EditorSelection.range(
-            sel.from + before.length,
-            sel.from + before.length + fallback.length
-          ),
-          scrollIntoView: true,
-        });
+      const doc = view.state.doc;
+      const selected = doc.sliceString(sel.from, sel.to);
+      const bLen = before.length;
+      const aLen = after.length;
+
+      // Disambiguate *italic* vs **bold** when marker is single "*"
+      const isSingleStar = before === "*" && after === "*";
+      let hasOuter = false;
+      if (sel.from >= bLen && sel.to + aLen <= doc.length) {
+        const outerLeft = doc.sliceString(sel.from - bLen, sel.from);
+        const outerRight = doc.sliceString(sel.to, sel.to + aLen);
+        if (outerLeft === before && outerRight === after) {
+          if (isSingleStar) {
+            let ls = 0;
+            while (sel.from - ls - 1 >= 0 && doc.sliceString(sel.from - ls - 1, sel.from - ls) === "*") ls++;
+            let rs = 0;
+            while (sel.to + rs + 1 <= doc.length && doc.sliceString(sel.to + rs, sel.to + rs + 1) === "*") rs++;
+            hasOuter = ls % 2 === 1 && rs % 2 === 1;
+          } else {
+            hasOuter = true;
+          }
+        }
       }
+
+      if (hasOuter) {
+        view.dispatch({
+          changes: [
+            { from: sel.from - bLen, to: sel.from, insert: "" },
+            { from: sel.to, to: sel.to + aLen, insert: "" },
+          ],
+          selection: EditorSelection.range(sel.from - bLen, sel.to - bLen),
+          scrollIntoView: true,
+        });
+        view.focus();
+        return;
+      }
+
+      let hasInner = false;
+      if (selected.length >= bLen + aLen && selected.startsWith(before) && selected.endsWith(after)) {
+        if (isSingleStar) {
+          const lead = (/^\*+/.exec(selected) || [""])[0].length;
+          const trail = (/\*+$/.exec(selected) || [""])[0].length;
+          hasInner = lead % 2 === 1 && trail % 2 === 1 && lead + trail < selected.length;
+        } else {
+          hasInner = true;
+        }
+      }
+
+      if (hasInner) {
+        const inner = selected.slice(bLen, selected.length - aLen);
+        view.dispatch({
+          changes: { from: sel.from, to: sel.to, insert: inner },
+          selection: EditorSelection.range(sel.from, sel.from + inner.length),
+          scrollIntoView: true,
+        });
+        view.focus();
+        return;
+      }
+
+      const content = selected || fallback;
+      const insert = `${before}${content}${after}`;
+      view.dispatch({
+        changes: { from: sel.from, to: sel.to, insert },
+        selection: EditorSelection.range(sel.from + bLen, sel.from + bLen + content.length),
+        scrollIntoView: true,
+      });
+      view.focus();
+    },
+    insertMarkdownLink() {
+      const sel = view.state.selection.main;
+      const selected = view.state.doc.sliceString(sel.from, sel.to) || "texto";
+      const insert = `[${selected}]()`;
+      const urlCursorPos = sel.from + 1 + selected.length + 2;
+      view.dispatch({
+        changes: { from: sel.from, to: sel.to, insert },
+        selection: EditorSelection.cursor(urlCursorPos),
+        scrollIntoView: true,
+      });
       view.focus();
     },
     insertCodeBlock() {
