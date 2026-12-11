@@ -44,7 +44,14 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     },
   ];
   const THEME_KEY = "daijiro-ink-theme";
+  const AUTOSAVE_KEY = "daijiro-ink-autosave";
   const AUTO_SAVE_DELAY_MS = 1500;
+
+  function clearLocalDraft() {
+    try {
+      localStorage.removeItem(AUTOSAVE_KEY);
+    } catch (_) {}
+  }
 
   // DOM Elements
   const editorHost = document.getElementById("editor-host");
@@ -229,9 +236,11 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
       updateStats(text);
       enterTypingZen();
       daijiroOnType();
-      try {
-        localStorage.setItem("daijiro-ink-autosave", text);
-      } catch (_) {}
+      if (!state.path) {
+        try {
+          localStorage.setItem(AUTOSAVE_KEY, text);
+        } catch (_) {}
+      }
       scheduleAutoSave();
     },
     onCursorChange() {
@@ -371,33 +380,44 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
   }
 
   // ---------- Preferences Persistence ----------
+  function buildPrefsPayload() {
+    return {
+      sound_enabled: state.sound_enabled,
+      focus_mode: state.focus_mode,
+      hemingway_mode: state.hemingway_mode,
+      typewriter_mode: state.typewriter_mode,
+      view_mode: state.view_mode,
+      font_size: state.font_size,
+      font_family: state.font_family,
+      editor_width: state.editor_width,
+      raw_markdown: state.raw_markdown,
+      show_toolbar: state.show_toolbar,
+      show_pomodoro: state.show_pomodoro,
+      pomodoro_hide_numbers: state.pomodoro_hide_numbers,
+      theme: state.theme,
+      last_path: state.path,
+      vault_path: state.vault_path,
+      sidebar_open: state.sidebar_open,
+    };
+  }
+
+  function persistPrefsNow() {
+    clearTimeout(savePrefsTimer);
+    savePrefsTimer = null;
+    const payload = buildPrefsPayload();
+    try {
+      localStorage.setItem("daijiro-ink-prefs", JSON.stringify(payload));
+    } catch (_) {}
+    if (invoke) {
+      return invoke("save_preferences", { prefs: payload }).catch(() => {});
+    }
+    return Promise.resolve();
+  }
+
   function scheduleSavePrefs() {
     clearTimeout(savePrefsTimer);
     savePrefsTimer = setTimeout(() => {
-      const payload = {
-        sound_enabled: state.sound_enabled,
-        focus_mode: state.focus_mode,
-        hemingway_mode: state.hemingway_mode,
-        typewriter_mode: state.typewriter_mode,
-        view_mode: state.view_mode,
-        font_size: state.font_size,
-        font_family: state.font_family,
-        editor_width: state.editor_width,
-        raw_markdown: state.raw_markdown,
-        show_toolbar: state.show_toolbar,
-        show_pomodoro: state.show_pomodoro,
-        pomodoro_hide_numbers: state.pomodoro_hide_numbers,
-        theme: state.theme,
-        last_path: state.path,
-        vault_path: state.vault_path,
-        sidebar_open: state.sidebar_open,
-      };
-      try {
-        localStorage.setItem("daijiro-ink-prefs", JSON.stringify(payload));
-      } catch (_) {}
-      if (invoke) {
-        invoke("save_preferences", { prefs: payload }).catch(() => {});
-      }
+      persistPrefsNow();
     }, 250);
   }
 
@@ -437,6 +457,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     }
     applyTheme(false);
     applyUIState();
+    return prefs;
   }
 
   function applyUIState() {
@@ -847,12 +868,14 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
       if (state.path === res.old_path) {
         state.path = res.new_path;
         state.name = res.new_name;
+        clearLocalDraft();
         updateTitle();
-        scheduleSavePrefs();
+        persistPrefsNow();
       } else if (node.is_dir && state.path && state.path.startsWith(res.old_path + "/")) {
         state.path = res.new_path + state.path.slice(res.old_path.length);
+        clearLocalDraft();
         updateTitle();
-        scheduleSavePrefs();
+        persistPrefsNow();
       } else if (state.path && res.updated_links > 0) {
         // Reload current note if wikilinks inside it were updated on disk
         const refreshed = await invoke("read_markdown_path", { path: state.path });
@@ -886,7 +909,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
         state.path = null;
         state.dirty = true;
         updateTitle();
-        scheduleSavePrefs();
+        persistPrefsNow();
       }
       await refreshVault(false);
       showToast(`Excluído: ${node.name}`);
@@ -931,8 +954,9 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
           if (state.path === res.old_path) {
             state.path = res.new_path;
             state.name = res.new_name;
+            clearLocalDraft();
             updateTitle();
-            scheduleSavePrefs();
+            persistPrefsNow();
           }
           await refreshVault(false);
           showToast(`Movido para ${dir.label}`);
@@ -1380,19 +1404,23 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
 
   function setDocument(content, name, path, dirty = false, moveCursorEnd = false) {
     clearTimeout(autoSaveTimer);
-    cmEditor.setValue(content, moveCursorEnd);
     state.name = name || "sem-titulo.md";
     state.path = path || null;
     state.dirty = dirty;
+    if (state.path) {
+      clearLocalDraft();
+    }
+    cmEditor.setValue(content, moveCursorEnd);
     updateTitle();
     updateStats(content);
-    scheduleSavePrefs();
+    persistPrefsNow();
   }
 
   function newDocument() {
     if (state.dirty && !confirm("Há alterações não salvas. Criar um novo documento mesmo assim?")) {
       return;
     }
+    clearLocalDraft();
     setDocument("", "sem-titulo.md", null, false);
     renderVaultTree();
     cmEditor.focus();
@@ -1453,9 +1481,10 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
           state.path = res.path;
           state.name = res.name;
           state.dirty = false;
+          clearLocalDraft();
           updateTitle();
           flashSavedIndicator();
-          scheduleSavePrefs();
+          persistPrefsNow();
           if (!silent) {
             if (state.vault_path) await refreshVault();
             DaijiroSound.playSave();
@@ -1497,6 +1526,9 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
   }
 
   window.addEventListener("beforeunload", () => {
+    if (savePrefsTimer) {
+      persistPrefsNow();
+    }
     if (invoke && state.dirty && state.path) {
       invoke("save_markdown_file", {
         path: state.path,
@@ -2133,7 +2165,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
       },
     });
 
-    await loadInitialPrefs();
+    const prefs = await loadInitialPrefs();
     if (state.vault_path) {
       await refreshVault();
     } else {
@@ -2151,8 +2183,21 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
       } catch (_) {}
     }
 
+    if (!loaded && invoke && prefs && prefs.last_path) {
+      try {
+        const res = await invoke("read_markdown_path", { path: prefs.last_path });
+        if (res) {
+          setDocument(res.content, res.name, res.path, false);
+          loaded = true;
+        }
+      } catch (_) {}
+    }
+
     if (!loaded) {
-      const draft = localStorage.getItem("daijiro-ink-autosave");
+      let draft = null;
+      try {
+        draft = localStorage.getItem(AUTOSAVE_KEY);
+      } catch (_) {}
       if (draft) {
         setDocument(draft, "sem-titulo.md", null, false, true);
       } else {
@@ -2164,6 +2209,10 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
           true
         );
       }
+    }
+
+    if (state.vault_path) {
+      renderVaultTree();
     }
 
     cmEditor.focus();

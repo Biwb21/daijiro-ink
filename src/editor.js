@@ -46,6 +46,7 @@ export function createEditor(hostEl, callbacks = {}) {
   let hemingwayEnabled = false;
   let typewriterEnabled = false;
   let typingPulseTimer = null;
+  let suppressDocChange = false;
 
   const livePreviewCompartment = new Compartment();
   const autocompleteCompartment = new Compartment();
@@ -240,7 +241,7 @@ export function createEditor(hostEl, callbacks = {}) {
       callbacks.onFocusChange(update.view.hasFocus);
     }
 
-    if (update.docChanged) {
+    if (update.docChanged && !suppressDocChange) {
       update.view.dom.classList.add("cm-typing");
       clearTimeout(typingPulseTimer);
       typingPulseTimer = setTimeout(() => {
@@ -301,11 +302,16 @@ export function createEditor(hostEl, callbacks = {}) {
     setValue(text, moveCursorEnd = false) {
       const next = String(text ?? "");
       const anchor = moveCursorEnd ? next.length : 0;
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: next },
-        selection: EditorSelection.cursor(anchor),
-        annotations: Transaction.addToHistory.of(false),
-      });
+      suppressDocChange = true;
+      try {
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: next },
+          selection: EditorSelection.cursor(anchor),
+          annotations: Transaction.addToHistory.of(false),
+        });
+      } finally {
+        suppressDocChange = false;
+      }
     },
     focus() {
       view.focus();
