@@ -2,7 +2,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::{State, Window};
 
 #[derive(Default)]
@@ -27,6 +29,20 @@ struct VaultIndex {
 
 #[derive(Default)]
 struct VaultIndexState(Mutex<Option<VaultIndex>>);
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+struct LinkPreview {
+    url: String,
+    title: String,
+    description: String,
+    image: Option<String>,
+    #[serde(default)]
+    site_name: Option<String>,
+    domain: String,
+}
+
+#[derive(Default)]
+struct LinkCacheState(Mutex<HashMap<String, LinkPreview>>);
 
 #[derive(Debug, Serialize)]
 struct SearchMatch {
@@ -169,6 +185,282 @@ fn prefs_file_path() -> Option<PathBuf> {
     let _ = fs::create_dir_all(&dir);
     dir.push("preferences.json");
     Some(dir)
+}
+
+fn link_cache_file_path() -> Option<PathBuf> {
+    let mut dir = dirs::data_local_dir()?;
+    dir.push("daijiro-ink");
+    let _ = fs::create_dir_all(&dir);
+    dir.push("link-cache.json");
+    Some(dir)
+}
+
+fn load_link_cache_from_path(path: &Path) -> HashMap<String, LinkPreview> {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<HashMap<String, LinkPreview>>(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn load_link_cache() -> HashMap<String, LinkPreview> {
+    let Some(path) = link_cache_file_path() else {
+        return HashMap::new();
+    };
+    load_link_cache_from_path(&path)
+}
+
+fn save_link_cache_to_path(path: &Path, cache: &HashMap<String, LinkPreview>) {
+    if let Ok(serialized) = serde_json::to_string_pretty(cache) {
+        let _ = fs::write(path, serialized);
+    }
+}
+
+fn save_link_cache(cache: &HashMap<String, LinkPreview>) {
+    let Some(path) = link_cache_file_path() else {
+        return;
+    };
+    save_link_cache_to_path(&path, cache);
+}
+
+fn extract_domain(parsed: &url::Url) -> String {
+    parsed
+        .host_str()
+        .unwrap_or("")
+        .strip_prefix("www.")
+        .unwrap_or_else(|| parsed.host_str().unwrap_or(""))
+        .to_string()
+}
+
+fn truncate_clean(input: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    for (idx, ch) in input.chars().enumerate() {
+        if idx >= max_chars {
+            out.push('…');
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn decode_html_entities(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+
+    while let Some(amp_idx) = rest.find('&') {
+        out.push_str(&rest[..amp_idx]);
+        let after_amp = &rest[amp_idx + 1..];
+        if let Some(semi_idx) = after_amp.find(';').filter(|&pos| pos <= 12) {
+            let entity = &after_amp[..semi_idx];
+            let decoded_char = match entity {
+                "amp" => Some('&'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "nbsp" => Some(' '),
+                _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                    u32::from_str_radix(&entity[2..], 16)
+                        .ok()
+                        .and_then(char::from_u32)
+                }
+                _ if entity.starts_with('#') => {
+                    entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+                }
+                _ => None,
+            };
+
+            if let Some(ch) = decoded_char {
+                out.push(ch);
+                rest = &after_amp[semi_idx + 1..];
+                continue;
+            }
+        }
+        out.push('&');
+        rest = after_amp;
+    }
+    out.push_str(rest);
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn find_ascii_ci(haystack: &str, needle_lower: &str) -> Option<usize> {
+    let h = haystack.as_bytes();
+    let n = needle_lower.as_bytes();
+    if n.is_empty() || h.len() < n.len() {
+        return None;
+    }
+    h.windows(n.len())
+        .position(|w| w.eq_ignore_ascii_case(n))
+}
+
+fn extract_meta_attr(tag: &str, attr_name: &str) -> Option<String> {
+    let bytes = tag.as_bytes();
+    let needle = attr_name.as_bytes();
+    let mut i = 0;
+
+    while i + needle.len() < bytes.len() {
+        let prev_ok = i == 0 || bytes[i - 1].is_ascii_whitespace();
+        if prev_ok && bytes[i..i + needle.len()].eq_ignore_ascii_case(needle) {
+            let mut j = i + needle.len();
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b'=' {
+                j += 1;
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if j >= bytes.len() {
+                    return None;
+                }
+                let quote = bytes[j];
+                if quote == b'"' || quote == b'\'' {
+                    let val_start = j + 1;
+                    if let Some(rel_end) = tag[val_start..].find(quote as char) {
+                        return Some(tag[val_start..val_start + rel_end].to_string());
+                    }
+                    return None;
+                } else {
+                    let val_start = j;
+                    let mut val_end = j;
+                    while val_end < bytes.len()
+                        && !bytes[val_end].is_ascii_whitespace()
+                        && bytes[val_end] != b'>'
+                    {
+                        val_end += 1;
+                    }
+                    return Some(tag[val_start..val_end].to_string());
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn extract_title_tag(html: &str) -> Option<String> {
+    let open_start = find_ascii_ci(html, "<title")?;
+    let after_open = &html[open_start..];
+    let gt_rel = after_open.find('>')?;
+    let content_start = open_start + gt_rel + 1;
+    let close_rel = find_ascii_ci(&html[content_start..], "</title>")?;
+    let raw = html[content_start..content_start + close_rel].trim();
+    if raw.is_empty() {
+        None
+    } else {
+        Some(decode_html_entities(raw))
+    }
+}
+
+fn fallback_link_preview(url_str: &str, domain: String) -> LinkPreview {
+    let title = if domain.is_empty() {
+        url_str.to_string()
+    } else {
+        domain.clone()
+    };
+    LinkPreview {
+        url: url_str.to_string(),
+        title,
+        description: String::new(),
+        image: None,
+        site_name: None,
+        domain,
+    }
+}
+
+fn parse_html_preview(url_str: &str, parsed_url: &url::Url, html: &str) -> LinkPreview {
+    let domain = extract_domain(parsed_url);
+
+    let mut og_title: Option<String> = None;
+    let mut twitter_title: Option<String> = None;
+    let mut og_desc: Option<String> = None;
+    let mut twitter_desc: Option<String> = None;
+    let mut meta_desc: Option<String> = None;
+    let mut og_image: Option<String> = None;
+    let mut twitter_image: Option<String> = None;
+    let mut site_name: Option<String> = None;
+
+    let mut search_from = 0;
+    while let Some(rel_start) = find_ascii_ci(&html[search_from..], "<meta") {
+        let abs_start = search_from + rel_start;
+        let next_after = abs_start + 5;
+        let after_meta = &html[next_after..];
+        let after_ok = after_meta
+            .as_bytes()
+            .first()
+            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'/');
+        if !after_ok {
+            search_from = next_after;
+            continue;
+        }
+        let Some(rel_end) = html[abs_start..].find('>') else {
+            break;
+        };
+        let tag = &html[abs_start..abs_start + rel_end + 1];
+        search_from = abs_start + rel_end + 1;
+
+        let key = extract_meta_attr(tag, "property")
+            .or_else(|| extract_meta_attr(tag, "name"))
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        let Some(raw_content) = extract_meta_attr(tag, "content") else {
+            continue;
+        };
+        let cleaned = decode_html_entities(raw_content.trim());
+        if cleaned.is_empty() {
+            continue;
+        }
+
+        match key.as_str() {
+            "og:title" if og_title.is_none() => og_title = Some(cleaned),
+            "twitter:title" if twitter_title.is_none() => twitter_title = Some(cleaned),
+            "og:description" if og_desc.is_none() => og_desc = Some(cleaned),
+            "twitter:description" if twitter_desc.is_none() => twitter_desc = Some(cleaned),
+            "description" if meta_desc.is_none() => meta_desc = Some(cleaned),
+            "og:image" | "og:image:url" | "og:image:secure_url" if og_image.is_none() => {
+                og_image = Some(raw_content.trim().to_string());
+            }
+            "twitter:image" | "twitter:image:src" if twitter_image.is_none() => {
+                twitter_image = Some(raw_content.trim().to_string());
+            }
+            "og:site_name" if site_name.is_none() => site_name = Some(cleaned),
+            _ => {}
+        }
+    }
+
+    let raw_title = og_title
+        .or(twitter_title)
+        .or_else(|| extract_title_tag(html))
+        .unwrap_or_else(|| {
+            if domain.is_empty() {
+                url_str.to_string()
+            } else {
+                domain.clone()
+            }
+        });
+
+    let raw_desc = og_desc.or(twitter_desc).or(meta_desc).unwrap_or_default();
+
+    let resolved_image = og_image.or(twitter_image).and_then(|img_raw| {
+        parsed_url.join(&img_raw).ok().and_then(|resolved| {
+            let scheme = resolved.scheme();
+            if scheme == "http" || scheme == "https" {
+                Some(resolved.to_string())
+            } else {
+                None
+            }
+        })
+    });
+
+    LinkPreview {
+        url: url_str.to_string(),
+        title: truncate_clean(&raw_title, 160),
+        description: truncate_clean(&raw_desc, 280),
+        image: resolved_image,
+        site_name: site_name.map(|s| truncate_clean(&s, 80)),
+        domain,
+    }
 }
 
 fn file_name_from_path(path: &Path) -> String {
@@ -1049,6 +1341,104 @@ fn save_preferences(prefs: Preferences) -> Result<(), String> {
     fs::write(path, serialized).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn fetch_link_preview(
+    cache_state: State<'_, LinkCacheState>,
+    url: String,
+) -> Result<LinkPreview, String> {
+    let trimmed = url.trim().to_string();
+    let parsed = url::Url::parse(&trimmed).map_err(|_| "URL inválida.".to_string())?;
+    let scheme = parsed.scheme();
+    if scheme != "http" && scheme != "https" {
+        return Err("Apenas links http:// ou https:// são suportados.".to_string());
+    }
+    let domain = extract_domain(&parsed);
+
+    {
+        let guard = cache_state
+            .0
+            .lock()
+            .map_err(|_| "Falha ao acessar cache de links.".to_string())?;
+        if let Some(cached) = guard.get(&trimmed) {
+            return Ok(cached.clone());
+        }
+    }
+
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .user_agent("Mozilla/5.0 (X11; Linux x86_64) DaijiroInk/0.9 LinkPreview")
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => return Ok(fallback_link_preview(&trimmed, domain)),
+    };
+
+    let mut resp = match client.get(&trimmed).send().await {
+        Ok(r) if r.status().is_success() => r,
+        _ => return Ok(fallback_link_preview(&trimmed, domain)),
+    };
+
+    const MAX_HTML_BYTES: usize = 65_536;
+    let mut buf: Vec<u8> = Vec::with_capacity(16_384);
+    while buf.len() < MAX_HTML_BYTES {
+        match resp.chunk().await {
+            Ok(Some(chunk)) => {
+                let remaining = MAX_HTML_BYTES - buf.len();
+                let take = chunk.len().min(remaining);
+                buf.extend_from_slice(&chunk[..take]);
+                if take < chunk.len() {
+                    break;
+                }
+            }
+            Ok(None) => break,
+            Err(_) => {
+                if buf.is_empty() {
+                    return Ok(fallback_link_preview(&trimmed, domain));
+                }
+                break;
+            }
+        }
+    }
+
+    let html = String::from_utf8_lossy(&buf);
+    let preview = parse_html_preview(&trimmed, &parsed, &html);
+
+    if let Ok(mut guard) = cache_state.0.lock() {
+        if guard.len() >= 500 {
+            if let Some(first_key) = guard.keys().next().cloned() {
+                guard.remove(&first_key);
+            }
+        }
+        guard.insert(trimmed, preview.clone());
+        save_link_cache(&guard);
+    }
+
+    Ok(preview)
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    let parsed = url::Url::parse(trimmed).map_err(|_| "URL inválida.".to_string())?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err("Apenas links http:// ou https:// são permitidos.".to_string());
+    }
+
+    #[cfg(target_os = "linux")]
+    let spawn_res = Command::new("xdg-open").arg(trimmed).spawn();
+
+    #[cfg(target_os = "macos")]
+    let spawn_res = Command::new("open").arg(trimmed).spawn();
+
+    #[cfg(target_os = "windows")]
+    let spawn_res = Command::new("cmd").args(["/C", "start", "", trimmed]).spawn();
+
+    spawn_res
+        .map(|_| ())
+        .map_err(|e| format!("Não foi possível abrir o navegador: {e}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_path = std::env::args().nth(1);
@@ -1056,6 +1446,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(CliFileState { initial_path })
         .manage(VaultIndexState::default())
+        .manage(LinkCacheState(Mutex::new(load_link_cache())))
         .invoke_handler(tauri::generate_handler![
             get_initial_file,
             open_markdown_file,
@@ -1074,6 +1465,8 @@ pub fn run() {
             delete_vault_entry,
             import_vault_image,
             scan_vault_graph,
+            fetch_link_preview,
+            open_external_url,
             toggle_fullscreen,
             set_fullscreen,
             load_preferences,
@@ -1081,4 +1474,73 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Daijiro Ink");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_html_with_og_and_relative_image() {
+        let base = url::Url::parse("https://www.example.com/posts/hello").unwrap();
+        let html = r#"
+          <html><head>
+            <meta property="og:title" content="Guia &amp; Referência" />
+            <meta property="og:description" content="Resumo &#39;completo&#39; do artigo." />
+            <meta property="og:image" content="/assets/cover.png" />
+            <meta property="og:site_name" content="Example Blog" />
+            <title>Fallback Title</title>
+          </head><body></body></html>
+        "#;
+
+        let p = parse_html_preview(base.as_str(), &base, html);
+        assert_eq!(p.title, "Guia & Referência");
+        assert_eq!(p.description, "Resumo 'completo' do artigo.");
+        assert_eq!(p.image.as_deref(), Some("https://www.example.com/assets/cover.png"));
+        assert_eq!(p.site_name.as_deref(), Some("Example Blog"));
+        assert_eq!(p.domain, "example.com");
+    }
+
+    #[test]
+    fn parse_html_without_image_falls_back_to_title_and_meta_desc() {
+        let base = url::Url::parse("https://rust-lang.org/tools").unwrap();
+        let html = r#"
+          <html><head>
+            <title>Ferramentas   Rust</title>
+            <meta name='description' content='Documentação oficial sem imagem.' />
+          </head></html>
+        "#;
+
+        let p = parse_html_preview(base.as_str(), &base, html);
+        assert_eq!(p.title, "Ferramentas Rust");
+        assert_eq!(p.description, "Documentação oficial sem imagem.");
+        assert_eq!(p.image, None);
+        assert_eq!(p.domain, "rust-lang.org");
+    }
+
+    #[test]
+    fn link_cache_roundtrip_on_disk() {
+        let mut dir = std::env::temp_dir();
+        dir.push(format!("daijiro-ink-cache-test-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let file = dir.join("link-cache.json");
+
+        let mut map = HashMap::new();
+        map.insert(
+            "https://example.org".to_string(),
+            LinkPreview {
+                url: "https://example.org".to_string(),
+                title: "Example".to_string(),
+                description: "Cached".to_string(),
+                image: Some("https://example.org/img.png".to_string()),
+                site_name: None,
+                domain: "example.org".to_string(),
+            },
+        );
+        save_link_cache_to_path(&file, &map);
+        let loaded = load_link_cache_from_path(&file);
+        assert_eq!(loaded, map);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -279,6 +279,34 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     },
   });
 
+  async function fetchLinkPreview(url) {
+    let domain = url;
+    try {
+      domain = new URL(url).hostname.replace(/^www\./, "") || url;
+    } catch (_) {}
+    if (!invoke) {
+      return { url, title: domain, description: "", image: null, domain };
+    }
+    try {
+      return await invoke("fetch_link_preview", { url });
+    } catch (_) {
+      return { url, title: domain, description: "", image: null, domain };
+    }
+  }
+
+  async function openExternalUrl(url) {
+    if (!url) return;
+    if (invoke) {
+      try {
+        await invoke("open_external_url", { url });
+      } catch (err) {
+        showToast(String(err));
+      }
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
   const livePreviewExt = createLivePreviewExtension({
     onOpenWikilink: (target) => {
       openOrCreateWikilink(target);
@@ -287,6 +315,8 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
       DaijiroSound.playPet();
     },
     resolveImageSrc,
+    fetchLinkPreview,
+    onOpenExternalUrl: openExternalUrl,
   });
 
   const wikilinkAcExt = createWikilinkAutocomplete(getVaultNoteCompletions);

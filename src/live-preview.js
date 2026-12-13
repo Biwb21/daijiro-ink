@@ -1,4 +1,4 @@
-import { StateField, EditorSelection } from "@codemirror/state";
+import { StateField, StateEffect, EditorSelection } from "@codemirror/state";
 import { EditorView, ViewPlugin, Decoration, WidgetType } from "@codemirror/view";
 import { autocompletion } from "@codemirror/autocomplete";
 import { DaijiroMarkdown } from "./markdown.js";
@@ -102,10 +102,11 @@ class WikilinkWidget extends WidgetType {
 }
 
 class ExternalLinkWidget extends WidgetType {
-  constructor(label, url) {
+  constructor(label, url, onOpenUrl = null) {
     super();
     this.label = label;
     this.url = url;
+    this.onOpenUrl = onOpenUrl;
   }
 
   eq(other) {
@@ -122,7 +123,160 @@ class ExternalLinkWidget extends WidgetType {
     a.addEventListener("mousedown", (e) => {
       e.stopPropagation();
     });
+    a.addEventListener("click", (e) => {
+      if (this.onOpenUrl) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.onOpenUrl(this.url);
+      }
+    });
     return a;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
+function extractDomainSafe(rawUrl) {
+  try {
+    return new URL(rawUrl).hostname.replace(/^www\./, "") || rawUrl;
+  } catch (_) {
+    return rawUrl;
+  }
+}
+
+export const linkPreviewLoadedEffect = StateEffect.define();
+
+class LinkCardWidget extends WidgetType {
+  constructor(url, lineFrom, status, preview, onOpenUrl) {
+    super();
+    this.url = url;
+    this.lineFrom = lineFrom;
+    this.status = status; // "loading" | "ready"
+    this.preview = preview || null;
+    this.onOpenUrl = onOpenUrl;
+    this.signature = preview
+      ? `${status}|${lineFrom}|${url}|${preview.title || ""}|${preview.description || ""}|${preview.image || ""}|${preview.domain || ""}`
+      : `${status}|${lineFrom}|${url}`;
+  }
+
+  eq(other) {
+    return other.signature === this.signature;
+  }
+
+  toDOM(view) {
+    const isLoading = this.status === "loading";
+    const preview = this.preview || {};
+    const domain = preview.domain || extractDomainSafe(this.url);
+    const hasImage = !isLoading && Boolean(preview.image);
+
+    const card = document.createElement("div");
+    card.className =
+      "cm-lp-link-card" +
+      (isLoading ? " is-loading" : "") +
+      (!isLoading && !hasImage ? " no-image" : "");
+    card.setAttribute("role", "link");
+    card.tabIndex = 0;
+    card.title = this.url;
+
+    const body = document.createElement("div");
+    body.className = "cm-lp-lc-body";
+
+    if (isLoading) {
+      const skelTitle = document.createElement("div");
+      skelTitle.className = "cm-lp-lc-skel cm-lp-lc-skel-title";
+      const skelDesc = document.createElement("div");
+      skelDesc.className = "cm-lp-lc-skel cm-lp-lc-skel-desc";
+      const domEl = document.createElement("div");
+      domEl.className = "cm-lp-lc-domain";
+      domEl.textContent = domain;
+      body.append(skelTitle, skelDesc, domEl);
+    } else {
+      const titleEl = document.createElement("div");
+      titleEl.className = "cm-lp-lc-title";
+      titleEl.textContent = preview.title || domain;
+      body.appendChild(titleEl);
+
+      if (preview.description) {
+        const descEl = document.createElement("div");
+        descEl.className = "cm-lp-lc-desc";
+        descEl.textContent = preview.description;
+        body.appendChild(descEl);
+      }
+
+      const domEl = document.createElement("div");
+      domEl.className = "cm-lp-lc-domain";
+      domEl.textContent = preview.site_name && preview.site_name !== domain
+        ? `${preview.site_name} · ${domain}`
+        : domain;
+      body.appendChild(domEl);
+    }
+
+    card.appendChild(body);
+
+    if (isLoading) {
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "cm-lp-lc-thumb-wrap";
+      const skelThumb = document.createElement("div");
+      skelThumb.className = "cm-lp-lc-skel cm-lp-lc-skel-thumb";
+      thumbWrap.appendChild(skelThumb);
+      card.appendChild(thumbWrap);
+    } else if (hasImage) {
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "cm-lp-lc-thumb-wrap";
+      const img = document.createElement("img");
+      img.className = "cm-lp-lc-thumb";
+      img.src = preview.image;
+      img.alt = "";
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", () => {
+        thumbWrap.remove();
+        card.classList.add("no-image");
+      });
+      thumbWrap.appendChild(img);
+      card.appendChild(thumbWrap);
+    }
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "cm-lp-lc-edit";
+    editBtn.title = "Editar URL em Markdown";
+    editBtn.setAttribute("aria-label", "Editar URL");
+    editBtn.textContent = "✎";
+    editBtn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      view.dispatch({
+        selection: EditorSelection.cursor(this.lineFrom),
+      });
+      view.focus();
+    });
+    editBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    card.appendChild(editBtn);
+
+    card.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    card.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (this.onOpenUrl) this.onOpenUrl(this.url);
+    });
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.onOpenUrl) this.onOpenUrl(this.url);
+      }
+    });
+
+    return card;
   }
 
   ignoreEvent() {
@@ -348,7 +502,15 @@ function overlapsAny(occupied, from, to) {
 }
 
 export function createLivePreviewExtension(options = {}) {
-  const { onOpenWikilink, onToggleTask, resolveImageSrc } = options;
+  const {
+    onOpenWikilink,
+    onToggleTask,
+    resolveImageSrc,
+    fetchLinkPreview,
+    onOpenExternalUrl,
+  } = options;
+
+  const previewCache = new Map();
 
   const inlinePlugin = ViewPlugin.fromClass(
     class {
@@ -357,7 +519,10 @@ export function createLivePreviewExtension(options = {}) {
       }
 
       update(update) {
-        if (update.docChanged || update.selectionSet || update.viewportChanged) {
+        const previewReady = update.transactions.some((tr) =>
+          tr.effects.some((ef) => ef.is(linkPreviewLoadedEffect))
+        );
+        if (update.docChanged || update.selectionSet || update.viewportChanged || previewReady) {
           this.decorations = this.build(update.view);
         }
       }
@@ -413,6 +578,78 @@ export function createLivePreviewExtension(options = {}) {
               }
 
               if (tableLines.has(line.number)) {
+                pos = line.to + 1;
+                continue;
+              }
+
+              // Standalone URL line -> Notion-style Bookmark Card
+              const urlOnlyMatch = !isActive && text.match(/^\s*(https?:\/\/\S+)\s*$/);
+              if (urlOnlyMatch) {
+                const rawUrl = urlOnlyMatch[1];
+                const cached = previewCache.get(rawUrl);
+                let status = "loading";
+                let data = null;
+
+                if (cached && cached !== "loading") {
+                  status = "ready";
+                  data = cached;
+                } else if (!cached) {
+                  previewCache.set(rawUrl, "loading");
+                  const fallbackDomain = extractDomainSafe(rawUrl);
+                  Promise.resolve(
+                    fetchLinkPreview
+                      ? fetchLinkPreview(rawUrl)
+                      : {
+                          url: rawUrl,
+                          title: fallbackDomain,
+                          description: "",
+                          image: null,
+                          domain: fallbackDomain,
+                        }
+                  )
+                    .then((res) => {
+                      previewCache.set(
+                        rawUrl,
+                        res && typeof res === "object"
+                          ? res
+                          : {
+                              url: rawUrl,
+                              title: fallbackDomain,
+                              description: "",
+                              image: null,
+                              domain: fallbackDomain,
+                            }
+                      );
+                    })
+                    .catch(() => {
+                      previewCache.set(rawUrl, {
+                        url: rawUrl,
+                        title: fallbackDomain,
+                        description: "",
+                        image: null,
+                        domain: fallbackDomain,
+                      });
+                    })
+                    .finally(() => {
+                      if (view.dom && view.dom.isConnected) {
+                        view.dispatch({ effects: linkPreviewLoadedEffect.of(rawUrl) });
+                      }
+                    });
+                }
+
+                items.push({
+                  from: line.from,
+                  to: line.to,
+                  deco: Decoration.replace({
+                    widget: new LinkCardWidget(
+                      rawUrl,
+                      line.from,
+                      status,
+                      data,
+                      onOpenExternalUrl
+                    ),
+                  }),
+                });
                 pos = line.to + 1;
                 continue;
               }
@@ -566,7 +803,7 @@ export function createLivePreviewExtension(options = {}) {
                     from: mFrom,
                     to: mTo,
                     deco: Decoration.replace({
-                      widget: new ExternalLinkWidget(m[1], m[2]),
+                      widget: new ExternalLinkWidget(m[1], m[2], onOpenExternalUrl),
                     }),
                   });
                 }
