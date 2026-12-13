@@ -146,35 +146,266 @@ function extractDomainSafe(rawUrl) {
   }
 }
 
+function extractYoutubeVideoId(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    const validId = (id) => Boolean(id && /^[A-Za-z0-9_-]{6,20}$/.test(id));
+
+    if (host === "youtu.be") {
+      const seg = parsed.pathname.split("/").filter(Boolean)[0];
+      return validId(seg) ? seg : null;
+    }
+    if (
+      host === "youtube.com" ||
+      host === "m.youtube.com" ||
+      host === "music.youtube.com" ||
+      host === "youtube-nocookie.com"
+    ) {
+      if (parsed.pathname === "/watch" || parsed.pathname === "/watch/") {
+        const v = parsed.searchParams.get("v");
+        return validId(v) ? v : null;
+      }
+      const segs = parsed.pathname.split("/").filter(Boolean);
+      if (
+        segs.length >= 2 &&
+        (segs[0] === "shorts" || segs[0] === "embed" || segs[0] === "live" || segs[0] === "v") &&
+        validId(segs[1])
+      ) {
+        return segs[1];
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+
+const LINK_MODES_STORAGE_KEY = "daijiro-ink-link-modes";
+
+function loadSavedLinkModes() {
+  const map = new Map();
+  try {
+    const raw = localStorage.getItem(LINK_MODES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        for (const [k, v] of Object.entries(parsed)) {
+          if (v === "card" || v === "player" || v === "link") {
+            map.set(k, v);
+          }
+        }
+      }
+    }
+  } catch (_) {}
+  return map;
+}
+
+function persistSavedLinkModes(modeMap) {
+  try {
+    const entries = Array.from(modeMap.entries()).slice(-500);
+    localStorage.setItem(LINK_MODES_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch (_) {}
+}
+
 export const linkPreviewLoadedEffect = StateEffect.define();
+export const linkViewModeChangedEffect = StateEffect.define();
 
 class LinkCardWidget extends WidgetType {
-  constructor(url, lineFrom, status, preview, onOpenUrl) {
+  constructor(url, lineFrom, status, preview, viewMode, onOpenUrl, onSetViewMode) {
     super();
     this.url = url;
     this.lineFrom = lineFrom;
     this.status = status; // "loading" | "ready"
     this.preview = preview || null;
+    this.videoId = (preview && preview.video_id) || extractYoutubeVideoId(url);
+    const requested = viewMode || "card";
+    this.viewMode = requested === "player" && !this.videoId ? "card" : requested;
     this.onOpenUrl = onOpenUrl;
+    this.onSetViewMode = onSetViewMode;
     this.signature = preview
-      ? `${status}|${lineFrom}|${url}|${preview.title || ""}|${preview.description || ""}|${preview.image || ""}|${preview.domain || ""}`
-      : `${status}|${lineFrom}|${url}`;
+      ? `${this.viewMode}|${status}|${lineFrom}|${url}|${preview.title || ""}|${preview.description || ""}|${preview.image || ""}|${preview.domain || ""}|${this.videoId || ""}`
+      : `${this.viewMode}|${status}|${lineFrom}|${url}|${this.videoId || ""}`;
   }
 
   eq(other) {
     return other.signature === this.signature;
   }
 
+  buildActionBar(view, compactLink = false) {
+    const bar = document.createElement("div");
+    bar.className = "cm-lp-lc-actions" + (compactLink ? " is-inline" : "");
+
+    const addModeBtn = (mode, label, title) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cm-lp-lc-act-btn" + (this.viewMode === mode ? " active" : "");
+      btn.textContent = label;
+      btn.title = title;
+      btn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.onSetViewMode && this.viewMode !== mode) {
+          this.onSetViewMode(this.url, mode);
+        }
+      });
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      bar.appendChild(btn);
+    };
+
+    addModeBtn("card", "Card", "Visualizar como bookmark card");
+    if (this.videoId) {
+      addModeBtn("player", "Player", "Visualizar player de vídeo embutido");
+    }
+    addModeBtn("link", "Link", "Visualizar apenas como link em texto");
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "cm-lp-lc-act-btn cm-lp-lc-act-edit";
+    editBtn.title = "Editar URL em Markdown";
+    editBtn.setAttribute("aria-label", "Editar URL");
+    editBtn.textContent = "✎";
+    editBtn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      view.dispatch({
+        selection: EditorSelection.cursor(this.lineFrom),
+      });
+      view.focus();
+    });
+    editBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    bar.appendChild(editBtn);
+
+    return bar;
+  }
+
   toDOM(view) {
     const isLoading = this.status === "loading";
     const preview = this.preview || {};
     const domain = preview.domain || extractDomainSafe(this.url);
-    const hasImage = !isLoading && Boolean(preview.image);
+    const thumbUrl =
+      preview.image ||
+      (this.videoId ? `https://i.ytimg.com/vi/${this.videoId}/hqdefault.jpg` : null);
+
+    // 1. Clean Text Link Mode
+    if (this.viewMode === "link") {
+      const wrap = document.createElement("span");
+      wrap.className = "cm-lp-link-inline-wrap";
+
+      const a = document.createElement("a");
+      a.className = "cm-lp-link cm-lp-link-inline";
+      a.href = this.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.title = this.url;
+      a.textContent =
+        preview.title && preview.title !== domain ? preview.title : this.url;
+      a.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.onOpenUrl) this.onOpenUrl(this.url);
+      });
+
+      wrap.appendChild(a);
+      wrap.appendChild(this.buildActionBar(view, true));
+      return wrap;
+    }
+
+    // 2. Embedded YouTube Player Mode (lazy-loaded on click)
+    if (this.viewMode === "player" && this.videoId) {
+      const playerCard = document.createElement("div");
+      playerCard.className = "cm-lp-video-card";
+
+      const stage = document.createElement("div");
+      stage.className = "cm-lp-video-stage";
+
+      const img = document.createElement("img");
+      img.className = "cm-lp-video-poster";
+      img.src = thumbUrl;
+      img.alt = preview.title || "Vídeo do YouTube";
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "cm-lp-video-play";
+      playBtn.setAttribute("aria-label", "Reproduzir vídeo do YouTube");
+      playBtn.innerHTML = '<span class="cm-lp-video-play-ico" aria-hidden="true">▶</span>';
+
+      const mountIframe = () => {
+        stage.innerHTML = "";
+        stage.classList.add("is-playing");
+        const iframe = document.createElement("iframe");
+        iframe.className = "cm-lp-video-iframe";
+        iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(this.videoId)}?autoplay=1&rel=0`;
+        iframe.title = preview.title || "YouTube player";
+        iframe.allow =
+          "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen";
+        iframe.allowFullscreen = true;
+        iframe.referrerPolicy = "strict-origin-when-cross-origin";
+        stage.appendChild(iframe);
+      };
+
+      stage.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      stage.addEventListener("click", (e) => {
+        if (stage.classList.contains("is-playing")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        mountIframe();
+      });
+
+      stage.appendChild(img);
+      stage.appendChild(playBtn);
+      playerCard.appendChild(stage);
+
+      const footer = document.createElement("div");
+      footer.className = "cm-lp-video-footer";
+      footer.title = "Abrir no navegador: " + this.url;
+
+      const titleEl = document.createElement("div");
+      titleEl.className = "cm-lp-lc-title";
+      titleEl.textContent = preview.title || (isLoading ? "Carregando vídeo…" : domain);
+      footer.appendChild(titleEl);
+
+      const metaEl = document.createElement("div");
+      metaEl.className = "cm-lp-lc-domain";
+      metaEl.textContent = preview.description || `YouTube · ${domain}`;
+      footer.appendChild(metaEl);
+
+      footer.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      footer.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.onOpenUrl) this.onOpenUrl(this.url);
+      });
+
+      playerCard.appendChild(footer);
+      playerCard.appendChild(this.buildActionBar(view, false));
+      return playerCard;
+    }
+
+    // 3. Default Horizontal Notion-style Bookmark Card Mode
+    const hasImage = !isLoading && Boolean(thumbUrl);
 
     const card = document.createElement("div");
     card.className =
       "cm-lp-link-card" +
       (isLoading ? " is-loading" : "") +
+      (this.videoId ? " is-video" : "") +
       (!isLoading && !hasImage ? " no-image" : "");
     card.setAttribute("role", "link");
     card.tabIndex = 0;
@@ -227,7 +458,7 @@ class LinkCardWidget extends WidgetType {
       thumbWrap.className = "cm-lp-lc-thumb-wrap";
       const img = document.createElement("img");
       img.className = "cm-lp-lc-thumb";
-      img.src = preview.image;
+      img.src = thumbUrl;
       img.alt = "";
       img.loading = "lazy";
       img.referrerPolicy = "no-referrer";
@@ -239,25 +470,7 @@ class LinkCardWidget extends WidgetType {
       card.appendChild(thumbWrap);
     }
 
-    const editBtn = document.createElement("button");
-    editBtn.type = "button";
-    editBtn.className = "cm-lp-lc-edit";
-    editBtn.title = "Editar URL em Markdown";
-    editBtn.setAttribute("aria-label", "Editar URL");
-    editBtn.textContent = "✎";
-    editBtn.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      view.dispatch({
-        selection: EditorSelection.cursor(this.lineFrom),
-      });
-      view.focus();
-    });
-    editBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-    });
-    card.appendChild(editBtn);
+    card.appendChild(this.buildActionBar(view, false));
 
     card.addEventListener("mousedown", (e) => {
       e.preventDefault();
@@ -511,6 +724,7 @@ export function createLivePreviewExtension(options = {}) {
   } = options;
 
   const previewCache = new Map();
+  const linkViewModes = loadSavedLinkModes();
 
   const inlinePlugin = ViewPlugin.fromClass(
     class {
@@ -519,10 +733,17 @@ export function createLivePreviewExtension(options = {}) {
       }
 
       update(update) {
-        const previewReady = update.transactions.some((tr) =>
-          tr.effects.some((ef) => ef.is(linkPreviewLoadedEffect))
+        const previewOrModeChanged = update.transactions.some((tr) =>
+          tr.effects.some(
+            (ef) => ef.is(linkPreviewLoadedEffect) || ef.is(linkViewModeChangedEffect)
+          )
         );
-        if (update.docChanged || update.selectionSet || update.viewportChanged || previewReady) {
+        if (
+          update.docChanged ||
+          update.selectionSet ||
+          update.viewportChanged ||
+          previewOrModeChanged
+        ) {
           this.decorations = this.build(update.view);
         }
       }
@@ -582,10 +803,11 @@ export function createLivePreviewExtension(options = {}) {
                 continue;
               }
 
-              // Standalone URL line -> Notion-style Bookmark Card
+              // Standalone URL line -> Notion-style Bookmark Card / Player / Link
               const urlOnlyMatch = !isActive && text.match(/^\s*(https?:\/\/\S+)\s*$/);
               if (urlOnlyMatch) {
                 const rawUrl = urlOnlyMatch[1];
+                const viewMode = linkViewModes.get(rawUrl) || "card";
                 const cached = previewCache.get(rawUrl);
                 let status = "loading";
                 let data = null;
@@ -596,15 +818,17 @@ export function createLivePreviewExtension(options = {}) {
                 } else if (!cached) {
                   previewCache.set(rawUrl, "loading");
                   const fallbackDomain = extractDomainSafe(rawUrl);
+                  const ytId = extractYoutubeVideoId(rawUrl);
                   Promise.resolve(
                     fetchLinkPreview
                       ? fetchLinkPreview(rawUrl)
                       : {
                           url: rawUrl,
                           title: fallbackDomain,
-                          description: "",
-                          image: null,
+                          description: ytId ? "YouTube" : "",
+                          image: ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : null,
                           domain: fallbackDomain,
+                          video_id: ytId,
                         }
                   )
                     .then((res) => {
@@ -615,9 +839,10 @@ export function createLivePreviewExtension(options = {}) {
                           : {
                               url: rawUrl,
                               title: fallbackDomain,
-                              description: "",
-                              image: null,
+                              description: ytId ? "YouTube" : "",
+                              image: ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : null,
                               domain: fallbackDomain,
+                              video_id: ytId,
                             }
                       );
                     })
@@ -625,9 +850,10 @@ export function createLivePreviewExtension(options = {}) {
                       previewCache.set(rawUrl, {
                         url: rawUrl,
                         title: fallbackDomain,
-                        description: "",
-                        image: null,
+                        description: ytId ? "YouTube" : "",
+                        image: ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : null,
                         domain: fallbackDomain,
+                        video_id: ytId,
                       });
                     })
                     .finally(() => {
@@ -636,6 +862,12 @@ export function createLivePreviewExtension(options = {}) {
                       }
                     });
                 }
+
+                const onSetViewMode = (targetUrl, nextMode) => {
+                  linkViewModes.set(targetUrl, nextMode);
+                  persistSavedLinkModes(linkViewModes);
+                  view.dispatch({ effects: linkViewModeChangedEffect.of({ url: targetUrl, mode: nextMode }) });
+                };
 
                 items.push({
                   from: line.from,
@@ -646,7 +878,9 @@ export function createLivePreviewExtension(options = {}) {
                       line.from,
                       status,
                       data,
-                      onOpenExternalUrl
+                      viewMode,
+                      onOpenExternalUrl,
+                      onSetViewMode
                     ),
                   }),
                 });

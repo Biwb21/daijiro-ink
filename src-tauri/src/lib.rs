@@ -39,6 +39,15 @@ struct LinkPreview {
     #[serde(default)]
     site_name: Option<String>,
     domain: String,
+    #[serde(default)]
+    video_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct YoutubeOembed {
+    title: Option<String>,
+    author_name: Option<String>,
+    thumbnail_url: Option<String>,
 }
 
 #[derive(Default)]
@@ -195,11 +204,122 @@ fn link_cache_file_path() -> Option<PathBuf> {
     Some(dir)
 }
 
+fn is_fallback_preview(p: &LinkPreview) -> bool {
+    let empty_or_domain = p.title.trim().is_empty()
+        || p.title.eq_ignore_ascii_case(&p.domain)
+        || p.title == p.url;
+    p.image.is_none() && empty_or_domain
+}
+
+fn is_valid_youtube_id(raw: &str) -> bool {
+    let len = raw.len();
+    (6..=20).contains(&len)
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+fn extract_youtube_video_id(parsed: &url::Url) -> Option<String> {
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+
+    if host == "youtu.be" {
+        let seg = parsed.path_segments()?.find(|s| !s.is_empty())?;
+        if is_valid_youtube_id(seg) {
+            return Some(seg.to_string());
+        }
+        return None;
+    }
+
+    let is_yt_host = matches!(
+        host,
+        "youtube.com" | "m.youtube.com" | "music.youtube.com" | "youtube-nocookie.com"
+    );
+    if !is_yt_host {
+        return None;
+    }
+
+    let path = parsed.path();
+    if path == "/watch" || path == "/watch/" {
+        for (k, v) in parsed.query_pairs() {
+            if k == "v" && is_valid_youtube_id(&v) {
+                return Some(v.into_owned());
+            }
+        }
+    }
+
+    let mut segs = parsed.path_segments()?.filter(|s| !s.is_empty());
+    if let (Some(kind), Some(id)) = (segs.next(), segs.next()) {
+        if matches!(kind, "shorts" | "embed" | "live" | "v") && is_valid_youtube_id(id) {
+            return Some(id.to_string());
+        }
+    }
+
+    None
+}
+
+fn youtube_fallback_thumbnail(video_id: &str) -> String {
+    format!("https://i.ytimg.com/vi/{video_id}/hqdefault.jpg")
+}
+
+fn parse_youtube_oembed(
+    url_str: &str,
+    domain: String,
+    video_id: &str,
+    json_body: &str,
+) -> Option<LinkPreview> {
+    let parsed_oembed: YoutubeOembed = serde_json::from_str(json_body).ok()?;
+    let title_raw = parsed_oembed.title?.trim().to_string();
+    if title_raw.is_empty() {
+        return None;
+    }
+
+    let author_clean = parsed_oembed
+        .author_name
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let description = match author_clean {
+        Some(author) => format!("YouTube · {author}"),
+        None => "YouTube".to_string(),
+    };
+
+    let image = parsed_oembed
+        .thumbnail_url
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
+        .or_else(|| Some(youtube_fallback_thumbnail(video_id)));
+
+    Some(LinkPreview {
+        url: url_str.to_string(),
+        title: truncate_clean(&title_raw, 160),
+        description: truncate_clean(&description, 280),
+        image,
+        site_name: Some("YouTube".to_string()),
+        domain,
+        video_id: Some(video_id.to_string()),
+    })
+}
+
 fn load_link_cache_from_path(path: &Path) -> HashMap<String, LinkPreview> {
-    fs::read_to_string(path)
+    let raw_map: HashMap<String, LinkPreview> = fs::read_to_string(path)
         .ok()
         .and_then(|raw| serde_json::from_str::<HashMap<String, LinkPreview>>(&raw).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+
+    raw_map
+        .into_iter()
+        .filter(|(k, v)| {
+            if is_fallback_preview(v) {
+                return false;
+            }
+            if let Ok(parsed) = url::Url::parse(k) {
+                if extract_youtube_video_id(&parsed).is_some() && v.video_id.is_none() {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect()
 }
 
 fn load_link_cache() -> HashMap<String, LinkPreview> {
@@ -352,19 +472,35 @@ fn extract_title_tag(html: &str) -> Option<String> {
     }
 }
 
-fn fallback_link_preview(url_str: &str, domain: String) -> LinkPreview {
+fn fallback_link_preview(
+    url_str: &str,
+    domain: String,
+    video_id: Option<String>,
+) -> LinkPreview {
     let title = if domain.is_empty() {
         url_str.to_string()
     } else {
         domain.clone()
     };
+    let image = video_id.as_deref().map(youtube_fallback_thumbnail);
+    let description = if video_id.is_some() {
+        "YouTube".to_string()
+    } else {
+        String::new()
+    };
+    let site_name = if video_id.is_some() {
+        Some("YouTube".to_string())
+    } else {
+        None
+    };
     LinkPreview {
         url: url_str.to_string(),
         title,
-        description: String::new(),
-        image: None,
-        site_name: None,
+        description,
+        image,
+        site_name,
         domain,
+        video_id,
     }
 }
 
@@ -460,6 +596,7 @@ fn parse_html_preview(url_str: &str, parsed_url: &url::Url, html: &str) -> LinkP
         image: resolved_image,
         site_name: site_name.map(|s| truncate_clean(&s, 80)),
         domain,
+        video_id: None,
     }
 }
 
@@ -1353,6 +1490,7 @@ async fn fetch_link_preview(
         return Err("Apenas links http:// ou https:// são suportados.".to_string());
     }
     let domain = extract_domain(&parsed);
+    let yt_video_id = extract_youtube_video_id(&parsed);
 
     {
         let guard = cache_state
@@ -1360,27 +1498,61 @@ async fn fetch_link_preview(
             .lock()
             .map_err(|_| "Falha ao acessar cache de links.".to_string())?;
         if let Some(cached) = guard.get(&trimmed) {
-            return Ok(cached.clone());
+            let stale_yt = yt_video_id.is_some() && cached.video_id.is_none();
+            if !is_fallback_preview(cached) && !stale_yt {
+                return Ok(cached.clone());
+            }
         }
     }
 
     let client = match reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
         .redirect(reqwest::redirect::Policy::limited(5))
-        .user_agent("Mozilla/5.0 (X11; Linux x86_64) DaijiroInk/0.9 LinkPreview")
+        .user_agent("Mozilla/5.0 (X11; Linux x86_64) DaijiroInk/0.10 LinkPreview")
         .build()
     {
         Ok(c) => c,
-        Err(_) => return Ok(fallback_link_preview(&trimmed, domain)),
+        Err(_) => return Ok(fallback_link_preview(&trimmed, domain, yt_video_id)),
     };
+
+    if let Some(video_id) = yt_video_id.clone() {
+        let canonical = format!("https://www.youtube.com/watch?v={video_id}");
+        if let Ok(oembed_url) = url::Url::parse_with_params(
+            "https://www.youtube.com/oembed",
+            &[("url", canonical.as_str()), ("format", "json")],
+        ) {
+            if let Ok(resp) = client.get(oembed_url).send().await {
+                if resp.status().is_success() {
+                    if let Ok(body) = resp.text().await {
+                        if let Some(preview) =
+                            parse_youtube_oembed(&trimmed, domain.clone(), &video_id, &body)
+                        {
+                            if let Ok(mut guard) = cache_state.0.lock() {
+                                if guard.len() >= 500 {
+                                    if let Some(first_key) = guard.keys().next().cloned() {
+                                        guard.remove(&first_key);
+                                    }
+                                }
+                                guard.insert(trimmed, preview.clone());
+                                save_link_cache(&guard);
+                            }
+                            return Ok(preview);
+                        }
+                    }
+                }
+            }
+        }
+        // Fallback clean YouTube preview (not saved to link-cache.json so next online run re-fetches oEmbed)
+        return Ok(fallback_link_preview(&trimmed, domain, Some(video_id)));
+    }
 
     let mut resp = match client.get(&trimmed).send().await {
         Ok(r) if r.status().is_success() => r,
-        _ => return Ok(fallback_link_preview(&trimmed, domain)),
+        _ => return Ok(fallback_link_preview(&trimmed, domain, None)),
     };
 
-    const MAX_HTML_BYTES: usize = 65_536;
-    let mut buf: Vec<u8> = Vec::with_capacity(16_384);
+    const MAX_HTML_BYTES: usize = 262_144;
+    let mut buf: Vec<u8> = Vec::with_capacity(32_768);
     while buf.len() < MAX_HTML_BYTES {
         match resp.chunk().await {
             Ok(Some(chunk)) => {
@@ -1394,7 +1566,7 @@ async fn fetch_link_preview(
             Ok(None) => break,
             Err(_) => {
                 if buf.is_empty() {
-                    return Ok(fallback_link_preview(&trimmed, domain));
+                    return Ok(fallback_link_preview(&trimmed, domain, None));
                 }
                 break;
             }
@@ -1404,14 +1576,16 @@ async fn fetch_link_preview(
     let html = String::from_utf8_lossy(&buf);
     let preview = parse_html_preview(&trimmed, &parsed, &html);
 
-    if let Ok(mut guard) = cache_state.0.lock() {
-        if guard.len() >= 500 {
-            if let Some(first_key) = guard.keys().next().cloned() {
-                guard.remove(&first_key);
+    if !is_fallback_preview(&preview) {
+        if let Ok(mut guard) = cache_state.0.lock() {
+            if guard.len() >= 500 {
+                if let Some(first_key) = guard.keys().next().cloned() {
+                    guard.remove(&first_key);
+                }
             }
+            guard.insert(trimmed, preview.clone());
+            save_link_cache(&guard);
         }
-        guard.insert(trimmed, preview.clone());
-        save_link_cache(&guard);
     }
 
     Ok(preview)
@@ -1535,12 +1709,69 @@ mod tests {
                 image: Some("https://example.org/img.png".to_string()),
                 site_name: None,
                 domain: "example.org".to_string(),
+                video_id: None,
+            },
+        );
+        // Stale fallback and old YouTube entry without video_id must be purged on load
+        map.insert(
+            "https://broken.example".to_string(),
+            LinkPreview {
+                url: "https://broken.example".to_string(),
+                title: "broken.example".to_string(),
+                description: String::new(),
+                image: None,
+                site_name: None,
+                domain: "broken.example".to_string(),
+                video_id: None,
+            },
+        );
+        map.insert(
+            "https://youtu.be/dQw4w9WgXcQ".to_string(),
+            LinkPreview {
+                url: "https://youtu.be/dQw4w9WgXcQ".to_string(),
+                title: "YouTube".to_string(),
+                description: String::new(),
+                image: None,
+                site_name: None,
+                domain: "youtu.be".to_string(),
+                video_id: None,
             },
         );
         save_link_cache_to_path(&file, &map);
         let loaded = load_link_cache_from_path(&file);
-        assert_eq!(loaded, map);
+        assert_eq!(loaded.len(), 1);
+        assert!(loaded.contains_key("https://example.org"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn youtube_id_extraction_variants() {
+        assert_eq!(
+            extract_youtube_video_id(&url::Url::parse("https://youtu.be/dQw4w9WgXcQ?t=12").unwrap()).as_deref(),
+            Some("dQw4w9WgXcQ")
+        );
+        assert_eq!(
+            extract_youtube_video_id(&url::Url::parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1").unwrap()).as_deref(),
+            Some("dQw4w9WgXcQ")
+        );
+        assert_eq!(
+            extract_youtube_video_id(&url::Url::parse("https://youtube.com/shorts/AbCdEf12345").unwrap()).as_deref(),
+            Some("AbCdEf12345")
+        );
+        assert_eq!(
+            extract_youtube_video_id(&url::Url::parse("https://example.com/watch?v=dQw4w9WgXcQ").unwrap()),
+            None
+        );
+    }
+
+    #[test]
+    fn youtube_oembed_parsing_with_fallback_thumb() {
+        let json = r#"{"title":"Lo-fi Study Beats","author_name":"Daijiro Radio","thumbnail_url":null}"#;
+        let p = parse_youtube_oembed("https://youtu.be/dQw4w9WgXcQ", "youtu.be".to_string(), "dQw4w9WgXcQ", json).unwrap();
+        assert_eq!(p.title, "Lo-fi Study Beats");
+        assert_eq!(p.description, "YouTube · Daijiro Radio");
+        assert_eq!(p.image.as_deref(), Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"));
+        assert_eq!(p.video_id.as_deref(), Some("dQw4w9WgXcQ"));
     }
 }

@@ -285,12 +285,12 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
       domain = new URL(url).hostname.replace(/^www\./, "") || url;
     } catch (_) {}
     if (!invoke) {
-      return { url, title: domain, description: "", image: null, domain };
+      return { url, title: domain, description: "", image: null, domain, video_id: null };
     }
     try {
       return await invoke("fetch_link_preview", { url });
     } catch (_) {
-      return { url, title: domain, description: "", image: null, domain };
+      return { url, title: domain, description: "", image: null, domain, video_id: null };
     }
   }
 
