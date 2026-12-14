@@ -337,12 +337,18 @@ class LinkCardWidget extends WidgetType {
       const stage = document.createElement("div");
       stage.className = "cm-lp-video-stage";
 
+      const fallbackThumb = `https://i.ytimg.com/vi/${encodeURIComponent(this.videoId)}/hqdefault.jpg`;
       const img = document.createElement("img");
       img.className = "cm-lp-video-poster";
-      img.src = thumbUrl;
+      img.src = thumbUrl || fallbackThumb;
       img.alt = preview.title || "Vídeo do YouTube";
       img.loading = "lazy";
       img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", () => {
+        if (img.src !== fallbackThumb) {
+          img.src = fallbackThumb;
+        }
+      });
 
       const playBtn = document.createElement("button");
       playBtn.type = "button";
@@ -368,7 +374,7 @@ class LinkCardWidget extends WidgetType {
         iframe.className = "cm-lp-video-iframe";
         iframe.src =
           port > 0
-            ? `http://127.0.0.1:${port}/yt/${encodeURIComponent(this.videoId)}`
+            ? `http://localhost:${port}/yt/${encodeURIComponent(this.videoId)}`
             : `https://www.youtube.com/embed/${encodeURIComponent(this.videoId)}?autoplay=1&rel=0`;
         iframe.title = preview.title || "YouTube player";
         iframe.allow =

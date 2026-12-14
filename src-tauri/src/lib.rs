@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -1664,12 +1664,13 @@ fn handle_embed_connection(mut stream: TcpStream) {
             if is_valid_youtube_id(video_id) {
                 let body = build_embed_html(video_id);
                 let header = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nReferrer-Policy: strict-origin-when-cross-origin\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nReferrer-Policy: strict-origin-when-cross-origin\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
                     body.len()
                 );
                 let _ = stream.write_all(header.as_bytes());
                 let _ = stream.write_all(body.as_bytes());
                 let _ = stream.flush();
+                let _ = stream.shutdown(Shutdown::Both);
                 return;
             }
         }
@@ -1678,23 +1679,34 @@ fn handle_embed_connection(mut stream: TcpStream) {
     let not_found = "HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: close\r\n\r\nNot Found";
     let _ = stream.write_all(not_found.as_bytes());
     let _ = stream.flush();
+    let _ = stream.shutdown(Shutdown::Both);
 }
 
-fn start_embed_server() -> u16 {
-    let Ok(listener) = TcpListener::bind("127.0.0.1:0") else {
-        return 0;
-    };
-    let port = match listener.local_addr() {
-        Ok(addr) => addr.port(),
-        Err(_) => return 0,
-    };
-
+fn spawn_embed_accept_loop(listener: TcpListener) {
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             thread::spawn(move || handle_embed_connection(stream));
         }
     });
+}
 
+fn start_embed_server() -> u16 {
+    let Ok(v4_listener) = TcpListener::bind("127.0.0.1:0") else {
+        return 0;
+    };
+    let port = match v4_listener.local_addr() {
+        Ok(addr) => addr.port(),
+        Err(_) => return 0,
+    };
+
+    // Also bind IPv6 loopback on the same port so http://localhost:<port> works
+    // regardless of whether localhost resolves to ::1 or 127.0.0.1.
+    if let Ok(v6_listener) = TcpListener::bind(("::1", port)) {
+        spawn_embed_accept_loop(v6_listener);
+    }
+    spawn_embed_accept_loop(v4_listener);
+
+    eprintln!("[daijiro-ink] embed server listening on http://localhost:{port}");
     port
 }
 
@@ -1873,19 +1885,21 @@ mod tests {
         let port = start_embed_server();
         assert!(port > 0);
 
-        // Valid YouTube ID -> 200 OK with Referrer-Policy and YouTube embed iframe
-        let mut s1 = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        s1.write_all(b"GET /yt/dQw4w9WgXcQ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        // Valid YouTube ID via localhost -> 200 OK with Content-Length, Referrer-Policy and YouTube embed iframe
+        let mut s1 = TcpStream::connect(("localhost", port)).unwrap();
+        s1.write_all(b"GET /yt/dQw4w9WgXcQ HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .unwrap();
         let mut resp1 = String::new();
         s1.read_to_string(&mut resp1).unwrap();
         assert!(resp1.starts_with("HTTP/1.1 200 OK"));
+        assert!(resp1.contains("Content-Length:"));
         assert!(resp1.contains("Referrer-Policy: strict-origin-when-cross-origin"));
+        assert!(resp1.contains("Connection: close"));
         assert!(resp1.contains("https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0"));
 
         // Invalid path -> 404 Not Found
-        let mut s2 = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        s2.write_all(b"GET /yt/bad/path HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        let mut s2 = TcpStream::connect(("localhost", port)).unwrap();
+        s2.write_all(b"GET /yt/bad/path HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .unwrap();
         let mut resp2 = String::new();
         s2.read_to_string(&mut resp2).unwrap();
