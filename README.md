@@ -21,11 +21,6 @@ Baixe o pacote compatível na aba **Releases** do GitHub:
   ```bash
   sudo apt install ./daijiro-ink_*.deb
   ```
-- **Universal Linux (`.AppImage`):**
-  ```bash
-  chmod +x Daijiro-Ink-*.AppImage
-  ./Daijiro-Ink-*.AppImage
-  ```
 
 Ou compile localmente a partir do código-fonte (não requer Node.js):
 
@@ -76,7 +71,7 @@ cargo run --release --manifest-path src-tauri/Cargo.toml
   - `graph.js`: visualização de grafo force-directed em `<canvas>` HTML5 com simulação de repulsão/mola, pan, zoom e seleção interativa.
   - `sound.js`: sintetizador 8-bit em tempo real usando a **Web Audio API** (ondas `square` e `triangle`, sem arquivos de áudio externos).
 - **Persistência local:** as preferências do usuário (fonte, zoom, pasta do cofre, som e modos ativos) são salvas em `~/.local/share/daijiro-ink/preferences.json`.
-- **Empacotamento e CI:** `.github/workflows/release.yml` compila e publica automaticamente `.pkg.tar.zst` (via `arch/PKGBUILD`), `.deb` e `.AppImage` a cada tag `v*`.
+- **Empacotamento e CI:** `.github/workflows/release.yml` compila e publica automaticamente `.pkg.tar.zst` (via `arch/PKGBUILD`) e `.deb` a cada tag `v*`.
 
 ---
 

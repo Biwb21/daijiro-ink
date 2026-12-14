@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 jobs:
-  build-deb-appimage:
-    name: Build Linux (.deb & .AppImage)
+  build-deb:
+    name: Build Linux (.deb)
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
@@ -51,19 +51,16 @@ jobs:
       - name: Install Tauri CLI v2
         run: cargo install tauri-cli --version "^2" --locked
 
-      - name: Build .deb and .AppImage bundles
+      - name: Build .deb bundle
         working-directory: src-tauri
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: cargo tauri build --bundles deb,appimage
+        run: cargo tauri build --bundles deb
 
-      - name: Upload .deb and .AppImage artifacts
+      - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
           name: linux-bundles
           path: |
             src-tauri/target/release/bundle/deb/*.deb
-            src-tauri/target/release/bundle/appimage/*.AppImage
 
   build-arch-pkg:
     name: Build Arch / CachyOS (.pkg.tar.zst)
@@ -96,7 +93,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-deb-appimage, build-arch-pkg]
+    needs: [build-deb, build-arch-pkg]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -112,5 +109,4 @@ jobs:
           generate_release_notes: true
           files: |
             release-assets/**/*.deb
-            release-assets/**/*.AppImage
             release-assets/**/*.pkg.tar.zst
