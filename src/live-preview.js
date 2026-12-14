@@ -210,7 +210,16 @@ export const linkPreviewLoadedEffect = StateEffect.define();
 export const linkViewModeChangedEffect = StateEffect.define();
 
 class LinkCardWidget extends WidgetType {
-  constructor(url, lineFrom, status, preview, viewMode, onOpenUrl, onSetViewMode) {
+  constructor(
+    url,
+    lineFrom,
+    status,
+    preview,
+    viewMode,
+    onOpenUrl,
+    onSetViewMode,
+    getEmbedServerPort
+  ) {
     super();
     this.url = url;
     this.lineFrom = lineFrom;
@@ -221,6 +230,7 @@ class LinkCardWidget extends WidgetType {
     this.viewMode = requested === "player" && !this.videoId ? "card" : requested;
     this.onOpenUrl = onOpenUrl;
     this.onSetViewMode = onSetViewMode;
+    this.getEmbedServerPort = getEmbedServerPort;
     this.signature = preview
       ? `${this.viewMode}|${status}|${lineFrom}|${url}|${preview.title || ""}|${preview.description || ""}|${preview.image || ""}|${preview.domain || ""}|${this.videoId || ""}`
       : `${this.viewMode}|${status}|${lineFrom}|${url}|${this.videoId || ""}`;
@@ -340,12 +350,26 @@ class LinkCardWidget extends WidgetType {
       playBtn.setAttribute("aria-label", "Reproduzir vídeo do YouTube");
       playBtn.innerHTML = '<span class="cm-lp-video-play-ico" aria-hidden="true">▶</span>';
 
-      const mountIframe = () => {
+      let mounting = false;
+      const mountIframe = async () => {
+        if (mounting || stage.classList.contains("is-playing")) return;
+        mounting = true;
+        let port = 0;
+        if (this.getEmbedServerPort) {
+          try {
+            port = Number(await this.getEmbedServerPort()) || 0;
+          } catch (_) {
+            port = 0;
+          }
+        }
         stage.innerHTML = "";
         stage.classList.add("is-playing");
         const iframe = document.createElement("iframe");
         iframe.className = "cm-lp-video-iframe";
-        iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(this.videoId)}?autoplay=1&rel=0`;
+        iframe.src =
+          port > 0
+            ? `http://127.0.0.1:${port}/yt/${encodeURIComponent(this.videoId)}`
+            : `https://www.youtube.com/embed/${encodeURIComponent(this.videoId)}?autoplay=1&rel=0`;
         iframe.title = preview.title || "YouTube player";
         iframe.allow =
           "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen";
@@ -371,27 +395,48 @@ class LinkCardWidget extends WidgetType {
 
       const footer = document.createElement("div");
       footer.className = "cm-lp-video-footer";
-      footer.title = "Abrir no navegador: " + this.url;
+
+      const footerInfo = document.createElement("div");
+      footerInfo.className = "cm-lp-video-footer-info";
+      footerInfo.title = "Abrir no navegador: " + this.url;
 
       const titleEl = document.createElement("div");
       titleEl.className = "cm-lp-lc-title";
       titleEl.textContent = preview.title || (isLoading ? "Carregando vídeo…" : domain);
-      footer.appendChild(titleEl);
+      footerInfo.appendChild(titleEl);
 
       const metaEl = document.createElement("div");
       metaEl.className = "cm-lp-lc-domain";
       metaEl.textContent = preview.description || `YouTube · ${domain}`;
-      footer.appendChild(metaEl);
+      footerInfo.appendChild(metaEl);
 
-      footer.addEventListener("mousedown", (e) => {
+      footerInfo.addEventListener("mousedown", (e) => {
         e.preventDefault();
         e.stopPropagation();
       });
-      footer.addEventListener("click", (e) => {
+      footerInfo.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         if (this.onOpenUrl) this.onOpenUrl(this.url);
       });
+
+      const openExtBtn = document.createElement("button");
+      openExtBtn.type = "button";
+      openExtBtn.className = "cm-lp-video-open-btn";
+      openExtBtn.title = "Abrir vídeo no navegador padrão";
+      openExtBtn.textContent = "Abrir ↗";
+      openExtBtn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      openExtBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.onOpenUrl) this.onOpenUrl(this.url);
+      });
+
+      footer.appendChild(footerInfo);
+      footer.appendChild(openExtBtn);
 
       playerCard.appendChild(footer);
       playerCard.appendChild(this.buildActionBar(view, false));
@@ -721,6 +766,7 @@ export function createLivePreviewExtension(options = {}) {
     resolveImageSrc,
     fetchLinkPreview,
     onOpenExternalUrl,
+    getEmbedServerPort,
   } = options;
 
   const previewCache = new Map();
@@ -880,7 +926,8 @@ export function createLivePreviewExtension(options = {}) {
                       data,
                       viewMode,
                       onOpenExternalUrl,
-                      onSetViewMode
+                      onSetViewMode,
+                      getEmbedServerPort
                     ),
                   }),
                 });

@@ -307,6 +307,22 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     window.open(url, "_blank", "noopener,noreferrer");
   }
 
+  let cachedEmbedServerPort = null;
+
+  async function getEmbedServerPort() {
+    if (cachedEmbedServerPort && cachedEmbedServerPort > 0) {
+      return cachedEmbedServerPort;
+    }
+    if (!invoke) return 0;
+    try {
+      const port = Number(await invoke("get_embed_server_port")) || 0;
+      if (port > 0) cachedEmbedServerPort = port;
+      return port;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   const livePreviewExt = createLivePreviewExtension({
     onOpenWikilink: (target) => {
       openOrCreateWikilink(target);
@@ -317,6 +333,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     resolveImageSrc,
     fetchLinkPreview,
     onOpenExternalUrl: openExternalUrl,
+    getEmbedServerPort,
   });
 
   const wikilinkAcExt = createWikilinkAutocomplete(getVaultNoteCompletions);

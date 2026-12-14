@@ -1,9 +1,12 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
+use std::thread;
 use std::time::Duration;
 use tauri::{State, Window};
 
@@ -52,6 +55,10 @@ struct YoutubeOembed {
 
 #[derive(Default)]
 struct LinkCacheState(Mutex<HashMap<String, LinkPreview>>);
+
+struct EmbedServerState {
+    port: u16,
+}
 
 #[derive(Debug, Serialize)]
 struct SearchMatch {
@@ -1613,14 +1620,99 @@ fn open_external_url(url: String) -> Result<(), String> {
         .map_err(|e| format!("Não foi possível abrir o navegador: {e}"))
 }
 
+fn build_embed_html(video_id: &str) -> String {
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html,body{{margin:0;padding:0;width:100%;height:100%;background:#141416;overflow:hidden;}}</style>
+</head>
+<body>
+<iframe
+  src="https://www.youtube.com/embed/{video_id}?autoplay=1&rel=0"
+  style="width:100vw;height:100vh;border:0;"
+  referrerpolicy="strict-origin-when-cross-origin"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+  allowfullscreen
+></iframe>
+</body>
+</html>"#
+    )
+}
+
+fn handle_embed_connection(mut stream: TcpStream) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+
+    let mut buf = [0u8; 2048];
+    let n = match stream.read(&mut buf) {
+        Ok(n) if n > 0 => n,
+        _ => return,
+    };
+
+    let req = String::from_utf8_lossy(&buf[..n]);
+    let first_line = req.lines().next().unwrap_or("");
+    let mut parts = first_line.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let raw_target = parts.next().unwrap_or("");
+    let path = raw_target.split('?').next().unwrap_or("");
+
+    if method == "GET" {
+        if let Some(video_id) = path.strip_prefix("/yt/") {
+            if is_valid_youtube_id(video_id) {
+                let body = build_embed_html(video_id);
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nReferrer-Policy: strict-origin-when-cross-origin\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(header.as_bytes());
+                let _ = stream.write_all(body.as_bytes());
+                let _ = stream.flush();
+                return;
+            }
+        }
+    }
+
+    let not_found = "HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: close\r\n\r\nNot Found";
+    let _ = stream.write_all(not_found.as_bytes());
+    let _ = stream.flush();
+}
+
+fn start_embed_server() -> u16 {
+    let Ok(listener) = TcpListener::bind("127.0.0.1:0") else {
+        return 0;
+    };
+    let port = match listener.local_addr() {
+        Ok(addr) => addr.port(),
+        Err(_) => return 0,
+    };
+
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            thread::spawn(move || handle_embed_connection(stream));
+        }
+    });
+
+    port
+}
+
+#[tauri::command]
+fn get_embed_server_port(state: State<'_, EmbedServerState>) -> u16 {
+    state.port
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_path = std::env::args().nth(1);
+    let embed_port = start_embed_server();
 
     tauri::Builder::default()
         .manage(CliFileState { initial_path })
         .manage(VaultIndexState::default())
         .manage(LinkCacheState(Mutex::new(load_link_cache())))
+        .manage(EmbedServerState { port: embed_port })
         .invoke_handler(tauri::generate_handler![
             get_initial_file,
             open_markdown_file,
@@ -1641,6 +1733,7 @@ pub fn run() {
             scan_vault_graph,
             fetch_link_preview,
             open_external_url,
+            get_embed_server_port,
             toggle_fullscreen,
             set_fullscreen,
             load_preferences,
@@ -1773,5 +1866,29 @@ mod tests {
         assert_eq!(p.description, "YouTube · Daijiro Radio");
         assert_eq!(p.image.as_deref(), Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"));
         assert_eq!(p.video_id.as_deref(), Some("dQw4w9WgXcQ"));
+    }
+
+    #[test]
+    fn embed_server_serves_valid_youtube_id_and_rejects_invalid() {
+        let port = start_embed_server();
+        assert!(port > 0);
+
+        // Valid YouTube ID -> 200 OK with Referrer-Policy and YouTube embed iframe
+        let mut s1 = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s1.write_all(b"GET /yt/dQw4w9WgXcQ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            .unwrap();
+        let mut resp1 = String::new();
+        s1.read_to_string(&mut resp1).unwrap();
+        assert!(resp1.starts_with("HTTP/1.1 200 OK"));
+        assert!(resp1.contains("Referrer-Policy: strict-origin-when-cross-origin"));
+        assert!(resp1.contains("https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0"));
+
+        // Invalid path -> 404 Not Found
+        let mut s2 = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s2.write_all(b"GET /yt/bad/path HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            .unwrap();
+        let mut resp2 = String::new();
+        s2.read_to_string(&mut resp2).unwrap();
+        assert!(resp2.starts_with("HTTP/1.1 404 Not Found"));
     }
 }

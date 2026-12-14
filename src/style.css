@@ -2947,14 +2947,44 @@ body.focus-mode-on .statusbar .daijiro-btn {
   padding: 10px 14px;
   border-top: 1px solid #2c2c32;
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.editor-host .cm-lp-video-footer-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   flex-direction: column;
   gap: 3px;
   cursor: pointer;
 }
 
-.editor-host .cm-lp-video-footer:hover .cm-lp-lc-title {
+.editor-host .cm-lp-video-footer-info:hover .cm-lp-lc-title {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.editor-host .cm-lp-video-open-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(230, 223, 209, 0.24);
+  background: transparent;
+  color: var(--cream-soft);
+  font-family: var(--font-pixel-accent);
+  font-size: 11.5px;
+  line-height: 1;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.editor-host .cm-lp-video-open-btn:hover {
+  background: rgba(230, 223, 209, 0.14);
+  border-color: rgba(230, 223, 209, 0.45);
+  color: var(--cream-bright);
 }
 
 /* Inline Link Mode */
