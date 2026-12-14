@@ -558,6 +558,42 @@ export function createEditor(hostEl, callbacks = {}) {
       });
       view.focus();
     },
+    insertColumnsTemplate(count = 2) {
+      const sel = view.state.selection.main;
+      const line = view.state.doc.lineAt(sel.from);
+      const prefix = line.text.trim().length > 0 ? "\n\n" : "";
+      const cols = count === 3
+        ? ":::columns\n### Coluna 1\nConteúdo da primeira coluna...\n:::\n### Coluna 2\nConteúdo da segunda coluna...\n:::\n### Coluna 3\nConteúdo da terceira coluna...\n:::end\n"
+        : ":::columns\n### Coluna 1\nConteúdo da esquerda...\n:::\n### Coluna 2\nConteúdo da direita...\n:::end\n";
+      const tpl = `${prefix}${cols}`;
+      const titleOffset = prefix.length + ":::columns\n### ".length;
+      view.dispatch({
+        changes: { from: sel.from, to: sel.to, insert: tpl },
+        selection: EditorSelection.range(
+          sel.from + titleOffset,
+          sel.from + titleOffset + "Coluna 1".length
+        ),
+        scrollIntoView: true,
+      });
+      view.focus();
+    },
+    insertCalloutTemplate(type = "nota", title = "Nota") {
+      const sel = view.state.selection.main;
+      const line = view.state.doc.lineAt(sel.from);
+      const prefix = line.text.trim().length > 0 ? "\n\n" : "";
+      const bodyPlaceholder = "Destaque sua ideia aqui.";
+      const tpl = `${prefix}> [!${type}] ${title}\n> ${bodyPlaceholder}\n`;
+      const bodyOffset = prefix.length + `> [!${type}] ${title}\n> `.length;
+      view.dispatch({
+        changes: { from: sel.from, to: sel.to, insert: tpl },
+        selection: EditorSelection.range(
+          sel.from + bodyOffset,
+          sel.from + bodyOffset + bodyPlaceholder.length
+        ),
+        scrollIntoView: true,
+      });
+      view.focus();
+    },
     insertTableTemplate() {
       const sel = view.state.selection.main;
       const line = view.state.doc.lineAt(sel.from);

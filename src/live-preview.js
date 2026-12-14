@@ -189,9 +189,7 @@ function loadSavedLinkModes() {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === "object") {
         for (const [k, v] of Object.entries(parsed)) {
-          if (v === "card" || v === "player" || v === "link") {
-            map.set(k, v);
-          }
+          map.set(k, v === "link" ? "link" : "card");
         }
       }
     }
@@ -210,27 +208,16 @@ export const linkPreviewLoadedEffect = StateEffect.define();
 export const linkViewModeChangedEffect = StateEffect.define();
 
 class LinkCardWidget extends WidgetType {
-  constructor(
-    url,
-    lineFrom,
-    status,
-    preview,
-    viewMode,
-    onOpenUrl,
-    onSetViewMode,
-    getEmbedServerPort
-  ) {
+  constructor(url, lineFrom, status, preview, viewMode, onOpenUrl, onSetViewMode) {
     super();
     this.url = url;
     this.lineFrom = lineFrom;
     this.status = status; // "loading" | "ready"
     this.preview = preview || null;
     this.videoId = (preview && preview.video_id) || extractYoutubeVideoId(url);
-    const requested = viewMode || "card";
-    this.viewMode = requested === "player" && !this.videoId ? "card" : requested;
+    this.viewMode = viewMode === "link" ? "link" : "card";
     this.onOpenUrl = onOpenUrl;
     this.onSetViewMode = onSetViewMode;
-    this.getEmbedServerPort = getEmbedServerPort;
     this.signature = preview
       ? `${this.viewMode}|${status}|${lineFrom}|${url}|${preview.title || ""}|${preview.description || ""}|${preview.image || ""}|${preview.domain || ""}|${this.videoId || ""}`
       : `${this.viewMode}|${status}|${lineFrom}|${url}|${this.videoId || ""}`;
@@ -264,10 +251,7 @@ class LinkCardWidget extends WidgetType {
       bar.appendChild(btn);
     };
 
-    addModeBtn("card", "Card", "Visualizar como bookmark card");
-    if (this.videoId) {
-      addModeBtn("player", "Player", "Visualizar player de vídeo embutido");
-    }
+    addModeBtn("card", "Card", "Visualizar como miniatura (card)");
     addModeBtn("link", "Link", "Visualizar apenas como link em texto");
 
     const editBtn = document.createElement("button");
@@ -329,127 +313,7 @@ class LinkCardWidget extends WidgetType {
       return wrap;
     }
 
-    // 2. Embedded YouTube Player Mode (lazy-loaded on click)
-    if (this.viewMode === "player" && this.videoId) {
-      const playerCard = document.createElement("div");
-      playerCard.className = "cm-lp-video-card";
-
-      const stage = document.createElement("div");
-      stage.className = "cm-lp-video-stage";
-
-      const fallbackThumb = `https://i.ytimg.com/vi/${encodeURIComponent(this.videoId)}/hqdefault.jpg`;
-      const img = document.createElement("img");
-      img.className = "cm-lp-video-poster";
-      img.src = thumbUrl || fallbackThumb;
-      img.alt = preview.title || "Vídeo do YouTube";
-      img.loading = "lazy";
-      img.referrerPolicy = "no-referrer";
-      img.addEventListener("error", () => {
-        if (img.src !== fallbackThumb) {
-          img.src = fallbackThumb;
-        }
-      });
-
-      const playBtn = document.createElement("button");
-      playBtn.type = "button";
-      playBtn.className = "cm-lp-video-play";
-      playBtn.setAttribute("aria-label", "Reproduzir vídeo do YouTube");
-      playBtn.innerHTML = '<span class="cm-lp-video-play-ico" aria-hidden="true">▶</span>';
-
-      let mounting = false;
-      const mountIframe = async () => {
-        if (mounting || stage.classList.contains("is-playing")) return;
-        mounting = true;
-        let port = 0;
-        if (this.getEmbedServerPort) {
-          try {
-            port = Number(await this.getEmbedServerPort()) || 0;
-          } catch (_) {
-            port = 0;
-          }
-        }
-        stage.innerHTML = "";
-        stage.classList.add("is-playing");
-        const iframe = document.createElement("iframe");
-        iframe.className = "cm-lp-video-iframe";
-        iframe.src =
-          port > 0
-            ? `http://localhost:${port}/yt/${encodeURIComponent(this.videoId)}`
-            : `https://www.youtube.com/embed/${encodeURIComponent(this.videoId)}?autoplay=1&rel=0`;
-        iframe.title = preview.title || "YouTube player";
-        iframe.allow =
-          "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen";
-        iframe.allowFullscreen = true;
-        iframe.referrerPolicy = "strict-origin-when-cross-origin";
-        stage.appendChild(iframe);
-      };
-
-      stage.addEventListener("mousedown", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      });
-      stage.addEventListener("click", (e) => {
-        if (stage.classList.contains("is-playing")) return;
-        e.preventDefault();
-        e.stopPropagation();
-        mountIframe();
-      });
-
-      stage.appendChild(img);
-      stage.appendChild(playBtn);
-      playerCard.appendChild(stage);
-
-      const footer = document.createElement("div");
-      footer.className = "cm-lp-video-footer";
-
-      const footerInfo = document.createElement("div");
-      footerInfo.className = "cm-lp-video-footer-info";
-      footerInfo.title = "Abrir no navegador: " + this.url;
-
-      const titleEl = document.createElement("div");
-      titleEl.className = "cm-lp-lc-title";
-      titleEl.textContent = preview.title || (isLoading ? "Carregando vídeo…" : domain);
-      footerInfo.appendChild(titleEl);
-
-      const metaEl = document.createElement("div");
-      metaEl.className = "cm-lp-lc-domain";
-      metaEl.textContent = preview.description || `YouTube · ${domain}`;
-      footerInfo.appendChild(metaEl);
-
-      footerInfo.addEventListener("mousedown", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      });
-      footerInfo.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (this.onOpenUrl) this.onOpenUrl(this.url);
-      });
-
-      const openExtBtn = document.createElement("button");
-      openExtBtn.type = "button";
-      openExtBtn.className = "cm-lp-video-open-btn";
-      openExtBtn.title = "Abrir vídeo no navegador padrão";
-      openExtBtn.textContent = "Abrir ↗";
-      openExtBtn.addEventListener("mousedown", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      });
-      openExtBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (this.onOpenUrl) this.onOpenUrl(this.url);
-      });
-
-      footer.appendChild(footerInfo);
-      footer.appendChild(openExtBtn);
-
-      playerCard.appendChild(footer);
-      playerCard.appendChild(this.buildActionBar(view, false));
-      return playerCard;
-    }
-
-    // 3. Default Horizontal Notion-style Bookmark Card Mode
+    // 2. Default Horizontal Notion-style Bookmark Card Mode
     const hasImage = !isLoading && Boolean(thumbUrl);
 
     const card = document.createElement("div");
@@ -647,6 +511,219 @@ class TableWidget extends WidgetType {
   }
 }
 
+function hydrateRenderedMarkdown(container, view, baseLineNum, callbacks = {}) {
+  const boxes = container.querySelectorAll(".task-box[data-line]");
+  for (const box of boxes) {
+    box.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const relIdx = Number(box.dataset.line);
+      const lineNum = baseLineNum + relIdx;
+      if (lineNum < 1 || lineNum > view.state.doc.lines) return;
+      const line = view.state.doc.line(lineNum);
+      const m = /^(\s*[-*+]\s+\[)( |x|X)(\])/.exec(line.text);
+      if (!m) return;
+      const boxStart = line.from + m[1].length;
+      const isChecked = m[2].toLowerCase() === "x";
+      view.dispatch({
+        changes: { from: boxStart, to: boxStart + 1, insert: isChecked ? " " : "x" },
+      });
+      if (callbacks.onToggleTask) callbacks.onToggleTask(!isChecked);
+    });
+  }
+
+  const wikilinks = container.querySelectorAll("a.wikilink[data-target]");
+  for (const a of wikilinks) {
+    a.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (callbacks.onOpenWikilink) callbacks.onOpenWikilink(a.dataset.target);
+    });
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+  }
+
+  const extLinks = container.querySelectorAll("a[href]");
+  for (const a of extLinks) {
+    if (a.classList.contains("wikilink")) continue;
+    a.addEventListener("mousedown", (e) => {
+      e.stopPropagation();
+    });
+    a.addEventListener("click", (e) => {
+      const href = a.getAttribute("href") || "";
+      if (/^https?:\/\//i.test(href) && callbacks.onOpenExternalUrl) {
+        e.preventDefault();
+        e.stopPropagation();
+        callbacks.onOpenExternalUrl(href);
+      }
+    });
+  }
+}
+
+class ColumnsWidget extends WidgetType {
+  constructor(columns, blockFrom, callbacks) {
+    super();
+    this.columns = columns;
+    this.blockFrom = blockFrom;
+    this.callbacks = callbacks;
+    this.signature = JSON.stringify({ columns, blockFrom });
+  }
+
+  eq(other) {
+    return other.signature === this.signature;
+  }
+
+  toDOM(view) {
+    const wrap = document.createElement("div");
+    wrap.className = "cm-lp-columns-wrap";
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "cm-lp-block-edit";
+    editBtn.title = "Editar colunas em Markdown";
+    editBtn.setAttribute("aria-label", "Editar colunas");
+    editBtn.textContent = "✎";
+    editBtn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      view.dispatch({ selection: EditorSelection.cursor(this.blockFrom) });
+      view.focus();
+    });
+    editBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    wrap.appendChild(editBtn);
+
+    const grid = document.createElement("div");
+    grid.className = "cm-lp-columns-grid";
+    grid.style.setProperty("--col-count", String(Math.max(1, Math.min(4, this.columns.length))));
+
+    for (const col of this.columns) {
+      const card = document.createElement("div");
+      card.className = "cm-lp-column-card";
+      card.title = "Clique para editar esta coluna";
+      if (col.content.trim()) {
+        card.innerHTML = DaijiroMarkdown.render(col.content);
+        hydrateRenderedMarkdown(card, view, col.startLineNum, this.callbacks);
+      } else {
+        card.innerHTML = '<p class="cm-lp-column-empty">Coluna vazia</p>';
+      }
+      card.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        view.dispatch({ selection: EditorSelection.cursor(col.startPos) });
+        view.focus();
+      });
+      grid.appendChild(card);
+    }
+
+    wrap.appendChild(grid);
+    return wrap;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
+const CALLOUT_META = {
+  nota: { icon: "◈", label: "Nota", variant: "note" },
+  note: { icon: "◈", label: "Nota", variant: "note" },
+  info: { icon: "◈", label: "Info", variant: "note" },
+  dica: { icon: "✦", label: "Dica", variant: "tip" },
+  tip: { icon: "✦", label: "Dica", variant: "tip" },
+  aviso: { icon: "▲", label: "Aviso", variant: "warning" },
+  warning: { icon: "▲", label: "Aviso", variant: "warning" },
+  atencao: { icon: "▲", label: "Atenção", variant: "warning" },
+  atenção: { icon: "▲", label: "Atenção", variant: "warning" },
+  alerta: { icon: "▲", label: "Alerta", variant: "warning" },
+  importante: { icon: "!", label: "Importante", variant: "important" },
+  important: { icon: "!", label: "Importante", variant: "important" },
+};
+
+class CalloutWidget extends WidgetType {
+  constructor(calloutType, title, bodyContent, bodyStartLineNum, blockFrom, callbacks) {
+    super();
+    this.calloutType = calloutType;
+    this.title = title;
+    this.bodyContent = bodyContent;
+    this.bodyStartLineNum = bodyStartLineNum;
+    this.blockFrom = blockFrom;
+    this.callbacks = callbacks;
+    this.signature = JSON.stringify({ calloutType, title, bodyContent, blockFrom });
+  }
+
+  eq(other) {
+    return other.signature === this.signature;
+  }
+
+  toDOM(view) {
+    const meta = CALLOUT_META[this.calloutType] || {
+      icon: "◈",
+      label: this.calloutType.charAt(0).toUpperCase() + this.calloutType.slice(1),
+      variant: "note",
+    };
+
+    const box = document.createElement("div");
+    box.className = `cm-lp-callout is-${meta.variant}`;
+    box.title = "Clique para editar o bloco de destaque";
+
+    const head = document.createElement("div");
+    head.className = "cm-lp-callout-head";
+    const ico = document.createElement("span");
+    ico.className = "cm-lp-callout-ico";
+    ico.setAttribute("aria-hidden", "true");
+    ico.textContent = meta.icon;
+    const titleEl = document.createElement("span");
+    titleEl.className = "cm-lp-callout-title";
+    titleEl.textContent = this.title || meta.label;
+    head.append(ico, titleEl);
+    box.appendChild(head);
+
+    if (this.bodyContent.trim()) {
+      const body = document.createElement("div");
+      body.className = "cm-lp-callout-body";
+      body.innerHTML = DaijiroMarkdown.render(this.bodyContent);
+      hydrateRenderedMarkdown(body, view, this.bodyStartLineNum, this.callbacks);
+      box.appendChild(body);
+    }
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "cm-lp-block-edit";
+    editBtn.title = "Editar bloco em Markdown";
+    editBtn.setAttribute("aria-label", "Editar bloco");
+    editBtn.textContent = "✎";
+    editBtn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      view.dispatch({ selection: EditorSelection.cursor(this.blockFrom) });
+      view.focus();
+    });
+    editBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    box.appendChild(editBtn);
+
+    box.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      view.dispatch({ selection: EditorSelection.cursor(this.blockFrom) });
+      view.focus();
+    });
+
+    return box;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
 function getActiveLineNumbers(state) {
   const active = new Set();
   for (const r of state.selection.ranges) {
@@ -659,20 +736,7 @@ function getActiveLineNumbers(state) {
   return active;
 }
 
-function splitTableRow(raw) {
-  return raw
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((c) => c.trim());
-}
-
-function isTableSeparator(raw) {
-  return /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(raw);
-}
-
-function findTableBlocks(doc) {
+function findColumnBlocks(doc) {
   const blocks = [];
   const total = doc.lines;
   let inCodeFence = false;
@@ -690,8 +754,155 @@ function findTableBlocks(doc) {
       continue;
     }
 
+    if (/^\s*:::columns\s*$/i.test(line.text)) {
+      const columns = [];
+      let curLines = [];
+      let curStartLine = i + 1;
+      let j = i + 1;
+      let closedAt = null;
+      let innerFence = false;
+
+      while (j <= total) {
+        const curLine = doc.line(j);
+        if (/^\s*```/.test(curLine.text)) {
+          innerFence = !innerFence;
+          curLines.push(curLine.text);
+          j++;
+          continue;
+        }
+        if (!innerFence && /^\s*:::end\s*$/i.test(curLine.text)) {
+          columns.push({
+            content: curLines.join("\n"),
+            startLineNum: Math.min(curStartLine, j),
+            startPos: doc.line(Math.min(curStartLine, j)).from,
+          });
+          closedAt = j;
+          break;
+        }
+        if (!innerFence && /^\s*:::\s*$/.test(curLine.text)) {
+          columns.push({
+            content: curLines.join("\n"),
+            startLineNum: Math.min(curStartLine, j),
+            startPos: doc.line(Math.min(curStartLine, j)).from,
+          });
+          curLines = [];
+          curStartLine = j + 1;
+          j++;
+          continue;
+        }
+        curLines.push(curLine.text);
+        j++;
+      }
+
+      if (closedAt !== null && columns.length >= 1) {
+        blocks.push({
+          kind: "columns",
+          from: line.from,
+          to: doc.line(closedAt).to,
+          startLine: i,
+          endLine: closedAt,
+          columns,
+        });
+        i = closedAt + 1;
+        continue;
+      }
+    }
+
+    i++;
+  }
+
+  return blocks;
+}
+
+function findCalloutBlocks(doc, occupiedLines) {
+  const blocks = [];
+  const total = doc.lines;
+  let inCodeFence = false;
+  let i = 1;
+
+  while (i <= total) {
+    const line = doc.line(i);
+    if (/^\s*```/.test(line.text)) {
+      inCodeFence = !inCodeFence;
+      i++;
+      continue;
+    }
+    if (inCodeFence || occupiedLines.has(i)) {
+      i++;
+      continue;
+    }
+
+    const headMatch = line.text.match(/^\s*>\s*\[!([^\]\s]+)\](?:\s+(.*))?$/);
+    if (headMatch) {
+      const calloutType = headMatch[1].trim().toLowerCase();
+      const title = (headMatch[2] || "").trim();
+      const bodyLines = [];
+      let endLineNum = i;
+      let j = i + 1;
+
+      while (j <= total && !occupiedLines.has(j)) {
+        const nextLine = doc.line(j);
+        if (!/^\s*>\s?/.test(nextLine.text)) break;
+        bodyLines.push(nextLine.text.replace(/^\s*>\s?/, ""));
+        endLineNum = j;
+        j++;
+      }
+
+      blocks.push({
+        kind: "callout",
+        from: line.from,
+        to: doc.line(endLineNum).to,
+        startLine: i,
+        endLine: endLineNum,
+        calloutType,
+        title,
+        bodyContent: bodyLines.join("\n"),
+        bodyStartLineNum: Math.min(i + 1, endLineNum),
+      });
+      i = endLineNum + 1;
+      continue;
+    }
+
+    i++;
+  }
+
+  return blocks;
+}
+
+function splitTableRow(raw) {
+  return raw
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim());
+}
+
+function isTableSeparator(raw) {
+  return /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(raw);
+}
+
+function findTableBlocks(doc, occupiedLines = null) {
+  const blocks = [];
+  const total = doc.lines;
+  let inCodeFence = false;
+  let i = 1;
+
+  while (i <= total) {
+    const line = doc.line(i);
+    if (/^\s*```/.test(line.text)) {
+      inCodeFence = !inCodeFence;
+      i++;
+      continue;
+    }
+    if (inCodeFence || (occupiedLines && occupiedLines.has(i))) {
+      i++;
+      continue;
+    }
+
     if (
       i + 1 <= total &&
+      (!occupiedLines || !occupiedLines.has(i + 1)) &&
       line.text.includes("|") &&
       isTableSeparator(doc.line(i + 1).text)
     ) {
@@ -699,7 +910,7 @@ function findTableBlocks(doc) {
       const rows = [];
       let endLineNum = i + 1;
       let j = i + 2;
-      while (j <= total) {
+      while (j <= total && (!occupiedLines || !occupiedLines.has(j))) {
         const rowLine = doc.line(j);
         if (!rowLine.text.includes("|") || rowLine.text.trim() === "") break;
         rows.push(splitTableRow(rowLine.text));
@@ -707,6 +918,7 @@ function findTableBlocks(doc) {
         j++;
       }
       blocks.push({
+        kind: "table",
         from: line.from,
         to: doc.line(endLineNum).to,
         startLine: i,
@@ -723,39 +935,76 @@ function findTableBlocks(doc) {
   return blocks;
 }
 
-// Multi-line block decorations (Tables) MUST live in a StateField per CM6 rules
-const tableBlockField = StateField.define({
-  create(state) {
-    return buildTableDecorations(state);
-  },
-  update(decos, tr) {
-    if (tr.docChanged || tr.selection) {
-      return buildTableDecorations(tr.state);
-    }
-    return decos;
-  },
-  provide: (f) => EditorView.decorations.from(f),
-});
-
-function buildTableDecorations(state) {
-  const blocks = findTableBlocks(state.doc);
-  if (blocks.length === 0) return Decoration.none;
-
-  const ranges = [];
-  for (const blk of blocks) {
-    const overlapsSelection = state.selection.ranges.some(
-      (r) => r.from <= blk.to && r.to >= blk.from
-    );
-    if (overlapsSelection) continue;
-
-    ranges.push(
-      Decoration.replace({
-        widget: new TableWidget(blk.headers, blk.rows, blk.from),
-        block: true,
-      }).range(blk.from, blk.to)
-    );
+function collectAllBlocks(doc) {
+  const occupied = new Set();
+  const columnBlocks = findColumnBlocks(doc);
+  for (const blk of columnBlocks) {
+    for (let ln = blk.startLine; ln <= blk.endLine; ln++) occupied.add(ln);
   }
-  return Decoration.set(ranges, true);
+
+  const calloutBlocks = findCalloutBlocks(doc, occupied);
+  for (const blk of calloutBlocks) {
+    for (let ln = blk.startLine; ln <= blk.endLine; ln++) occupied.add(ln);
+  }
+
+  const tableBlocks = findTableBlocks(doc, occupied);
+  for (const blk of tableBlocks) {
+    for (let ln = blk.startLine; ln <= blk.endLine; ln++) occupied.add(ln);
+  }
+
+  const all = [...columnBlocks, ...calloutBlocks, ...tableBlocks].sort((a, b) => a.from - b.from);
+  return { all, blockLines: occupied };
+}
+
+// Multi-line block decorations (Columns, Callouts, Tables) MUST live in a StateField per CM6 rules
+function createBlockField(callbacks) {
+  const buildBlockDecorations = (state) => {
+    const { all } = collectAllBlocks(state.doc);
+    if (all.length === 0) return Decoration.none;
+
+    const ranges = [];
+    for (const blk of all) {
+      const overlapsSelection = state.selection.ranges.some(
+        (r) => r.from <= blk.to && r.to >= blk.from
+      );
+      if (overlapsSelection) continue;
+
+      let widget = null;
+      if (blk.kind === "columns") {
+        widget = new ColumnsWidget(blk.columns, blk.from, callbacks);
+      } else if (blk.kind === "callout") {
+        widget = new CalloutWidget(
+          blk.calloutType,
+          blk.title,
+          blk.bodyContent,
+          blk.bodyStartLineNum,
+          blk.from,
+          callbacks
+        );
+      } else if (blk.kind === "table") {
+        widget = new TableWidget(blk.headers, blk.rows, blk.from);
+      }
+      if (widget) {
+        ranges.push(
+          Decoration.replace({ widget, block: true }).range(blk.from, blk.to)
+        );
+      }
+    }
+    return Decoration.set(ranges, true);
+  };
+
+  return StateField.define({
+    create(state) {
+      return buildBlockDecorations(state);
+    },
+    update(decos, tr) {
+      if (tr.docChanged || tr.selection) {
+        return buildBlockDecorations(tr.state);
+      }
+      return decos;
+    },
+    provide: (f) => EditorView.decorations.from(f),
+  });
 }
 
 function overlapsAny(occupied, from, to) {
@@ -772,8 +1021,13 @@ export function createLivePreviewExtension(options = {}) {
     resolveImageSrc,
     fetchLinkPreview,
     onOpenExternalUrl,
-    getEmbedServerPort,
   } = options;
+
+  const blockField = createBlockField({
+    onOpenWikilink,
+    onToggleTask,
+    onOpenExternalUrl,
+  });
 
   const previewCache = new Map();
   const linkViewModes = loadSavedLinkModes();
@@ -804,13 +1058,7 @@ export function createLivePreviewExtension(options = {}) {
         const doc = view.state.doc;
         const activeLines = getActiveLineNumbers(view.state);
         const items = [];
-        const tableLines = new Set();
-
-        for (const blk of findTableBlocks(doc)) {
-          for (let ln = blk.startLine; ln <= blk.endLine; ln++) {
-            tableLines.add(ln);
-          }
-        }
+        const { blockLines } = collectAllBlocks(doc);
 
         // Track fenced code blocks accurately up to the max visible line
         let maxVisibleLine = 1;
@@ -850,16 +1098,16 @@ export function createLivePreviewExtension(options = {}) {
                 continue;
               }
 
-              if (tableLines.has(line.number)) {
+              if (blockLines.has(line.number)) {
                 pos = line.to + 1;
                 continue;
               }
 
-              // Standalone URL line -> Notion-style Bookmark Card / Player / Link
+              // Standalone URL line -> Notion-style Bookmark Card / Link
               const urlOnlyMatch = !isActive && text.match(/^\s*(https?:\/\/\S+)\s*$/);
               if (urlOnlyMatch) {
                 const rawUrl = urlOnlyMatch[1];
-                const viewMode = linkViewModes.get(rawUrl) || "card";
+                const viewMode = linkViewModes.get(rawUrl) === "link" ? "link" : "card";
                 const cached = previewCache.get(rawUrl);
                 let status = "loading";
                 let data = null;
@@ -916,9 +1164,10 @@ export function createLivePreviewExtension(options = {}) {
                 }
 
                 const onSetViewMode = (targetUrl, nextMode) => {
-                  linkViewModes.set(targetUrl, nextMode);
+                  const normalized = nextMode === "link" ? "link" : "card";
+                  linkViewModes.set(targetUrl, normalized);
                   persistSavedLinkModes(linkViewModes);
-                  view.dispatch({ effects: linkViewModeChangedEffect.of({ url: targetUrl, mode: nextMode }) });
+                  view.dispatch({ effects: linkViewModeChangedEffect.of({ url: targetUrl, mode: normalized }) });
                 };
 
                 items.push({
@@ -932,8 +1181,7 @@ export function createLivePreviewExtension(options = {}) {
                       data,
                       viewMode,
                       onOpenExternalUrl,
-                      onSetViewMode,
-                      getEmbedServerPort
+                      onSetViewMode
                     ),
                   }),
                 });
@@ -1181,10 +1429,10 @@ export function createLivePreviewExtension(options = {}) {
     }
   );
 
-  return [tableBlockField, inlinePlugin];
+  return [blockField, inlinePlugin];
 }
 
-export function createWikilinkAutocomplete(getNotes) {
+export function createWikilinkAutocomplete(getNotes, slashHandlers = {}) {
   function wikilinkSource(context) {
     const match = context.matchBefore(/\[\[([^\]\n]*)$/);
     if (!match) return null;
@@ -1212,8 +1460,117 @@ export function createWikilinkAutocomplete(getNotes) {
     };
   }
 
+  const slashItems = [
+    {
+      label: "2 Colunas",
+      detail: ":::columns (2)",
+      apply(view, _c, from, to) {
+        const replaceFrom = Math.max(0, from - 1);
+        const tpl =
+          ":::columns\n### Coluna 1\nConteúdo da esquerda...\n:::\n### Coluna 2\nConteúdo da direita...\n:::end\n";
+        const start = replaceFrom + ":::columns\n### ".length;
+        view.dispatch({
+          changes: { from: replaceFrom, to, insert: tpl },
+          selection: EditorSelection.range(start, start + "Coluna 1".length),
+        });
+      },
+    },
+    {
+      label: "3 Colunas",
+      detail: ":::columns (3)",
+      apply(view, _c, from, to) {
+        const replaceFrom = Math.max(0, from - 1);
+        const tpl =
+          ":::columns\n### Coluna 1\nConteúdo 1...\n:::\n### Coluna 2\nConteúdo 2...\n:::\n### Coluna 3\nConteúdo 3...\n:::end\n";
+        const start = replaceFrom + ":::columns\n### ".length;
+        view.dispatch({
+          changes: { from: replaceFrom, to, insert: tpl },
+          selection: EditorSelection.range(start, start + "Coluna 1".length),
+        });
+      },
+    },
+    {
+      label: "Bloco de Destaque",
+      detail: "> [!nota]",
+      apply(view, _c, from, to) {
+        const replaceFrom = Math.max(0, from - 1);
+        const tpl = "> [!nota] Nota\n> Destaque sua ideia aqui.\n";
+        const start = replaceFrom + "> [!nota] Nota\n> ".length;
+        view.dispatch({
+          changes: { from: replaceFrom, to, insert: tpl },
+          selection: EditorSelection.range(start, start + "Destaque sua ideia aqui.".length),
+        });
+      },
+    },
+    {
+      label: "Checklist",
+      detail: "- [ ] tarefa",
+      apply(view, _c, from, to) {
+        const replaceFrom = Math.max(0, from - 1);
+        const tpl = "- [ ] ";
+        view.dispatch({
+          changes: { from: replaceFrom, to, insert: tpl },
+          selection: EditorSelection.cursor(replaceFrom + tpl.length),
+        });
+      },
+    },
+    {
+      label: "Tabela",
+      detail: "Tabela 2×2",
+      apply(view, _c, from, to) {
+        const replaceFrom = Math.max(0, from - 1);
+        const tpl = "| Coluna 1 | Coluna 2 |\n| :--- | :--- |\n| Item | Valor |\n";
+        const start = replaceFrom + 2;
+        view.dispatch({
+          changes: { from: replaceFrom, to, insert: tpl },
+          selection: EditorSelection.range(start, start + "Coluna 1".length),
+        });
+      },
+    },
+    {
+      label: "Bloco de Código",
+      detail: "```código```",
+      apply(view, _c, from, to) {
+        const replaceFrom = Math.max(0, from - 1);
+        const tpl = "```\n\n```\n";
+        view.dispatch({
+          changes: { from: replaceFrom, to, insert: tpl },
+          selection: EditorSelection.cursor(replaceFrom + 4),
+        });
+      },
+    },
+    {
+      label: "Imagem",
+      detail: "Importar para o cofre",
+      apply(view, _c, from, to) {
+        const replaceFrom = Math.max(0, from - 1);
+        view.dispatch({
+          changes: { from: replaceFrom, to, insert: "" },
+          selection: EditorSelection.cursor(replaceFrom),
+        });
+        if (slashHandlers && slashHandlers.onInsertImage) {
+          requestAnimationFrame(() => slashHandlers.onInsertImage());
+        }
+      },
+    },
+  ];
+
+  function slashCommandSource(context) {
+    const line = context.state.doc.lineAt(context.pos);
+    const before = line.text.slice(0, context.pos - line.from);
+    const match = /^(\s*)\/([^\s/]*)$/.exec(before);
+    if (!match) return null;
+
+    return {
+      from: line.from + match[1].length + 1,
+      options: slashItems.map((it) => ({ ...it, type: "keyword" })),
+      filter: true,
+      validFor: /^[^\s/]*$/,
+    };
+  }
+
   return autocompletion({
-    override: [wikilinkSource],
+    override: [wikilinkSource, slashCommandSource],
     icons: false,
     activateOnTyping: true,
     maxRenderedOptions: 14,
