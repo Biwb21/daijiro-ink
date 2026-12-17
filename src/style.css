@@ -1161,33 +1161,37 @@ body.theme-paper .context-item-danger:hover {
   z-index: 95;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   padding: 4px 5px;
   background: #1b1b1e;
   border: 1px solid rgba(230, 223, 209, 0.42);
-  border-radius: 8px;
+  border-radius: 9px;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.56);
-  font-family: var(--font-pixel-accent);
   color: #eae3d5;
   user-select: none;
+  transition: left 90ms ease-out, top 90ms ease-out, opacity 110ms ease;
 }
 
 .sel-btn {
-  height: 26px;
-  min-width: 26px;
-  padding: 0 7px;
-  border-radius: 5px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
-  color: #eae3d5;
-  font-family: var(--font-pixel-accent);
-  font-size: 13px;
-  line-height: 1;
+  color: #d6cebe;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
+  transition: background 110ms ease, color 110ms ease, border-color 110ms ease, transform 90ms ease;
+}
+
+.sel-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex-shrink: 0;
 }
 
 .sel-btn:hover {
@@ -1196,30 +1200,24 @@ body.theme-paper .context-item-danger:hover {
   color: #f7f2e8;
 }
 
+.sel-btn.active {
+  background: #eae3d5;
+  border-color: #eae3d5;
+  color: #151518;
+}
+
 .sel-btn:active {
   transform: scale(0.95);
 }
 
-.sel-btn.sel-bold {
-  font-weight: 700;
-}
-
-.sel-btn.sel-italic {
-  font-style: italic;
-}
-
-.sel-btn.sel-strike {
-  text-decoration: line-through;
-}
-
-.sel-btn.sel-code {
-  font-family: var(--font-mono-body);
-  font-size: 11px;
+.sel-btn-task:hover {
+  border-color: rgba(230, 223, 209, 0.45);
+  color: #f7f2e8;
 }
 
 .sel-sep {
   width: 1px;
-  height: 15px;
+  height: 16px;
   background: rgba(230, 223, 209, 0.22);
   margin: 0 2px;
 }
@@ -1341,17 +1339,25 @@ body.typing-zen .editor-toolbar:hover,
 }
 
 .tb-btn {
-  height: 26px;
-  padding: 0 8px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: 12px;
-  font-weight: 500;
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease, transform 90ms ease;
+}
+
+.tb-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex-shrink: 0;
 }
 
 .tb-btn:hover {
@@ -1360,29 +1366,62 @@ body.typing-zen .editor-toolbar:hover,
   border-color: var(--border-subtle);
 }
 
+.tb-btn.active {
+  background: var(--cream);
+  color: var(--bg-deep);
+  border-color: var(--cream);
+}
+
 .tb-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.95);
 }
 
-.tb-btn.tb-bold {
-  font-weight: 700;
-}
-
-.tb-btn.tb-italic {
-  font-style: italic;
-  font-family: Georgia, serif;
-}
-
-.tb-btn.tb-mono {
-  font-family: var(--font-mono-body);
-  font-size: 11px;
+.tb-btn-task:hover {
+  color: var(--cream-bright);
+  border-color: var(--border-medium);
 }
 
 .tb-sep {
   width: 1px;
-  height: 14px;
+  height: 15px;
   background: var(--border-subtle);
   margin: 0 4px;
+}
+
+.daijiro-prosemirror mark.daijiro-highlight,
+.daijiro-highlight {
+  background: rgba(230, 223, 209, 0.22);
+  color: var(--cream-bright);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+body.theme-paper .daijiro-prosemirror mark.daijiro-highlight,
+body.theme-paper .daijiro-highlight {
+  background: rgba(168, 134, 72, 0.22);
+  color: var(--cream-bright);
+}
+
+body.theme-paper .selection-menu {
+  background: var(--bg-card);
+  border-color: var(--border-medium);
+  color: var(--cream-bright);
+}
+
+body.theme-paper .sel-btn {
+  color: var(--cream-soft);
+}
+
+body.theme-paper .sel-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-medium);
+  color: var(--cream-bright);
+}
+
+body.theme-paper .sel-btn.active {
+  background: var(--cream);
+  border-color: var(--cream);
+  color: var(--bg-deep);
 }
 
 /* ---------- Inline Note Title (Obsidian Style) ---------- */

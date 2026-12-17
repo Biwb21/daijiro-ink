@@ -19,6 +19,7 @@ import {
   DaijiroImage,
   LinkCard,
   DaijiroBehavior,
+  Highlight,
 } from "./tiptap-extensions.js";
 import { attachSlashAndWikilinkMenu } from "./slash-menu.js";
 import { attachBlockDragController } from "./block-drag.js";
@@ -71,6 +72,47 @@ export function createEditor(hostEl, callbacks = {}) {
     });
   }
 
+  function getActiveFormatState() {
+    if (isRawMode || !editor) {
+      return {
+        h1: false,
+        h2: false,
+        bold: false,
+        italic: false,
+        strike: false,
+        inlineCode: false,
+        highlight: false,
+        list: false,
+        orderedList: false,
+        task: false,
+        quote: false,
+        code: false,
+        table: false,
+        link: false,
+      };
+    }
+    return {
+      h1: editor.isActive("heading", { level: 1 }),
+      h2: editor.isActive("heading", { level: 2 }),
+      bold: editor.isActive("bold"),
+      italic: editor.isActive("italic"),
+      strike: editor.isActive("strike"),
+      inlineCode: editor.isActive("code"),
+      highlight: editor.isActive("highlight"),
+      list: editor.isActive("bulletList"),
+      orderedList: editor.isActive("orderedList"),
+      task: editor.isActive("taskList"),
+      quote: editor.isActive("blockquote"),
+      code: editor.isActive("codeBlock"),
+      table: editor.isActive("table"),
+      link: editor.isActive("link"),
+    };
+  }
+
+  function emitFormatState() {
+    callbacks.onFormatStateChange?.(getActiveFormatState());
+  }
+
   function emitSelectionForBubbleMenu() {
     if (!callbacks.onSelectionChange) return;
     if (isRawMode || !editor) {
@@ -87,13 +129,33 @@ export function createEditor(hostEl, callbacks = {}) {
       return;
     }
     try {
+      let rect = null;
+      const domSel = window.getSelection();
+      if (domSel && domSel.rangeCount > 0 && !domSel.isCollapsed) {
+        const range = domSel.getRangeAt(0);
+        if (editor.view.dom.contains(range.commonAncestorContainer)) {
+          const r = range.getBoundingClientRect();
+          if (r && r.width > 0 && r.height > 0) {
+            rect = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+          }
+        }
+      }
       const start = editor.view.coordsAtPos(from);
       const end = editor.view.coordsAtPos(to);
+      if (!rect) {
+        rect = {
+          left: Math.min(start.left, end.left),
+          right: Math.max(start.right, end.right),
+          top: Math.min(start.top, end.top),
+          bottom: Math.max(start.bottom, end.bottom),
+        };
+      }
       callbacks.onSelectionChange({
         from,
         to,
         start,
         end,
+        rect,
         text: editor.state.doc.textBetween(from, to, " "),
       });
     } catch (_) {
@@ -139,6 +201,7 @@ export function createEditor(hostEl, callbacks = {}) {
       Wikilink.configure({
         onOpenWikilink: (target) => callbacks.onOpenWikilink?.(target),
       }),
+      Highlight,
       LinkCard.configure({
         fetchLinkPreview: callbacks.fetchLinkPreview || null,
         onOpenExternalUrl: callbacks.onOpenExternalUrl || null,
@@ -179,6 +242,7 @@ export function createEditor(hostEl, callbacks = {}) {
         ed.view.dom.classList.remove("is-typing");
       }, 420);
 
+      emitFormatState();
       if (suppressDocChange || isRawMode) return;
       const md = docToMarkdown(ed.state.doc);
       rawTextarea.value = md;
@@ -187,7 +251,11 @@ export function createEditor(hostEl, callbacks = {}) {
     onSelectionUpdate() {
       callbacks.onCursorChange?.();
       centerActiveBlockIfTypewriter();
+      emitFormatState();
       emitSelectionForBubbleMenu();
+    },
+    onTransaction() {
+      emitFormatState();
     },
   });
 
@@ -202,6 +270,7 @@ export function createEditor(hostEl, callbacks = {}) {
   const paneEl = hostEl.closest("#editor-pane") || hostEl;
   blockDrag = attachBlockDragController(paneEl, editor, {
     isRawMode: () => isRawMode,
+    onSendBlockToTasks: callbacks.onSendBlockToTasks,
   });
 
   // Pointer selection guard so bubble menu doesn't flicker mid-drag
@@ -306,6 +375,7 @@ export function createEditor(hostEl, callbacks = {}) {
       }
       slashMenu?.close();
       blockDrag?.hide();
+      emitFormatState();
     },
 
     focus() {
@@ -359,6 +429,7 @@ export function createEditor(hostEl, callbacks = {}) {
         rawTextarea.classList.add("hidden");
         scrollerEl.classList.remove("hidden");
       }
+      emitFormatState();
     },
 
     isOverlayMenuOpen() {
@@ -368,6 +439,7 @@ export function createEditor(hostEl, callbacks = {}) {
     closeOverlayMenus() {
       slashMenu?.close();
       blockDrag?.hide();
+      emitFormatState();
     },
 
     toggleLinePrefix(prefix) {
@@ -434,6 +506,62 @@ export function createEditor(hostEl, callbacks = {}) {
           )
           .run();
       }
+    },
+
+    toggleOrderedList() {
+      if (isRawMode) {
+        updateRawLine((line) => (/^\d+\.\s/.test(line) ? line.replace(/^\d+\.\s/, "") : `1. ${line}`));
+        return;
+      }
+      editor.chain().focus().toggleOrderedList().run();
+    },
+
+    toggleHighlight() {
+      if (isRawMode) {
+        wrapRawSelection("==", "==", "destaque");
+        return;
+      }
+      editor.chain().focus().toggleHighlight().run();
+    },
+
+    getSelectedText() {
+      if (isRawMode) {
+        const s = rawTextarea.selectionStart;
+        const e = rawTextarea.selectionEnd;
+        return s !== e ? rawTextarea.value.slice(s, e).trim() : "";
+      }
+      const { from, to, empty } = editor.state.selection;
+      if (empty) return "";
+      return editor.state.doc.textBetween(from, to, " ").trim();
+    },
+
+    getSelectedOrCurrentBlockText() {
+      const selected = this.getSelectedText();
+      if (selected) return selected;
+
+      if (isRawMode) {
+        const val = rawTextarea.value;
+        const pos = rawTextarea.selectionStart;
+        const start = val.lastIndexOf("\n", Math.max(0, pos - 1)) + 1;
+        let end = val.indexOf("\n", pos);
+        if (end === -1) end = val.length;
+        return val
+          .slice(start, end)
+          .replace(/^[-*+]\s+\[[ xX]\]\s+/, "")
+          .replace(/^[-*+]\s+/, "")
+          .replace(/^\d+\.\s+/, "")
+          .trim();
+      }
+
+      const { $from } = editor.state.selection;
+      for (let d = $from.depth; d >= 1; d -= 1) {
+        const node = $from.node(d);
+        if (node.type.name === "taskItem" || node.type.name === "listItem") {
+          const text = node.textContent.trim();
+          if (text) return text;
+        }
+      }
+      return $from.parent ? $from.parent.textContent.trim() : "";
     },
 
     insertCodeBlock() {

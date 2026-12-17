@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{State, Window};
 
 #[derive(Default)]
@@ -202,6 +202,85 @@ fn link_cache_file_path() -> Option<PathBuf> {
     let _ = fs::create_dir_all(&dir);
     dir.push("link-cache.json");
     Some(dir)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct DaijiroSyncedTask {
+    id: String,
+    text: String,
+    source_note: String,
+    source_path: Option<String>,
+    created_at: String,
+    status: String,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct DaijiroTasksSyncFile {
+    tasks: Vec<DaijiroSyncedTask>,
+}
+
+fn daijiro_tasks_sync_file_path() -> Option<PathBuf> {
+    let mut dir = dirs::data_local_dir()?;
+    dir.push("daijiro");
+    let _ = fs::create_dir_all(&dir);
+    dir.push("daijiro_ink_sync.json");
+    Some(dir)
+}
+
+fn append_task_to_sync_path(
+    sync_path: &Path,
+    text: &str,
+    source_note: &str,
+    source_path: Option<String>,
+) -> Result<(), String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err("Texto da tarefa vazio.".to_string());
+    }
+
+    if let Some(parent) = sync_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Falha ao criar pasta de sync: {e}"))?;
+    }
+
+    let mut data: DaijiroTasksSyncFile = match fs::read_to_string(sync_path) {
+        Ok(raw) if !raw.trim().is_empty() => serde_json::from_str(&raw).unwrap_or_default(),
+        _ => DaijiroTasksSyncFile::default(),
+    };
+
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let id = format!("ink-{}-{}", dur.as_nanos(), data.tasks.len() + 1);
+    let created_at = dur.as_secs().to_string();
+
+    data.tasks.push(DaijiroSyncedTask {
+        id,
+        text: trimmed.to_string(),
+        source_note: source_note.trim().to_string(),
+        source_path,
+        created_at,
+        status: "pending".to_string(),
+    });
+
+    let serialized =
+        serde_json::to_string_pretty(&data).map_err(|e| format!("Falha ao serializar JSON: {e}"))?;
+    let tmp_path = sync_path.with_extension("json.tmp");
+    fs::write(&tmp_path, serialized)
+        .map_err(|e| format!("Falha ao escrever arquivo temporário: {e}"))?;
+    fs::rename(&tmp_path, sync_path)
+        .map_err(|e| format!("Falha ao atualizar daijiro_ink_sync.json: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+fn send_task_to_daijiro_tasks(
+    text: String,
+    source_note: String,
+    source_path: Option<String>,
+) -> Result<(), String> {
+    let sync_path = daijiro_tasks_sync_file_path()
+        .ok_or_else(|| "Diretório de dados local não encontrado.".to_string())?;
+    append_task_to_sync_path(&sync_path, &text, &source_note, source_path)
 }
 
 fn is_fallback_preview(p: &LinkPreview) -> bool {
@@ -1641,6 +1720,7 @@ pub fn run() {
             scan_vault_graph,
             fetch_link_preview,
             open_external_url,
+            send_task_to_daijiro_tasks,
             toggle_fullscreen,
             set_fullscreen,
             load_preferences,
@@ -1773,5 +1853,34 @@ mod tests {
         assert_eq!(p.description, "YouTube · Daijiro Radio");
         assert_eq!(p.image.as_deref(), Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"));
         assert_eq!(p.video_id.as_deref(), Some("dQw4w9WgXcQ"));
+    }
+
+    #[test]
+    fn sync_task_appends_and_persists_atomically() {
+        let mut dir = std::env::temp_dir();
+        dir.push(format!("daijiro_ink_sync_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let file = dir.join("daijiro_ink_sync.json");
+
+        append_task_to_sync_path(
+            &file,
+            "  Revisar capítulo 2  ",
+            "Rascunho",
+            Some("/tmp/Rascunho.md".to_string()),
+        )
+        .unwrap();
+        append_task_to_sync_path(&file, "Enviar rascunho", "Projeto", None).unwrap();
+
+        let raw = fs::read_to_string(&file).unwrap();
+        let parsed: DaijiroTasksSyncFile = serde_json::from_str(&raw).unwrap();
+        assert_eq!(parsed.tasks.len(), 2);
+        assert_eq!(parsed.tasks[0].text, "Revisar capítulo 2");
+        assert_eq!(parsed.tasks[0].source_note, "Rascunho");
+        assert_eq!(parsed.tasks[0].status, "pending");
+        assert_eq!(parsed.tasks[1].text, "Enviar rascunho");
+        assert!(parsed.tasks[1].source_path.is_none());
+        assert!(!file.with_extension("json.tmp").exists());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

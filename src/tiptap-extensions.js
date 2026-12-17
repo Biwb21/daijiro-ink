@@ -1,4 +1,4 @@
-import { Extension, InputRule, Node, mergeAttributes } from "@tiptap/core";
+import { Extension, InputRule, Mark, Node, mergeAttributes } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -706,5 +706,35 @@ export const DaijiroBehavior = Extension.create({
         },
       }),
     ];
+  },
+});
+
+// =========================================================================
+// 7. Highlight Mark (==destaque== / <mark class="daijiro-highlight">)
+// =========================================================================
+
+export const Highlight = Mark.create({
+  name: "highlight",
+
+  parseHTML() {
+    return [{ tag: "mark" }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "mark",
+      mergeAttributes(HTMLAttributes, { class: "daijiro-highlight" }),
+      0,
+    ];
+  },
+
+  addCommands() {
+    return {
+      toggleHighlight:
+        () =>
+        ({ commands }) => {
+          return commands.toggleMark(this.name);
+        },
+    };
   },
 });

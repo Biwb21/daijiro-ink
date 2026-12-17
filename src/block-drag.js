@@ -23,6 +23,7 @@ export function attachBlockDragController(editorPaneEl, editor, options = {}) {
   const menuEl = document.createElement("div");
   menuEl.className = "block-action-menu hidden";
   menuEl.innerHTML =
+    '<button type="button" class="block-action-item" data-act="sendTask">Enviar para Daijiro Tasks</button>' +
     '<button type="button" class="block-action-item" data-act="duplicate">Duplicar bloco</button>' +
     '<button type="button" class="block-action-item danger" data-act="delete">Excluir bloco</button>';
 
@@ -326,7 +327,11 @@ export function attachBlockDragController(editorPaneEl, editor, options = {}) {
     const liveNode = state.doc.nodeAt(targetInfo.pos);
     if (!liveNode) return;
 
-    if (act === "duplicate") {
+    if (act === "sendTask") {
+      const text = (liveNode.textContent || "").trim();
+      options.onSendBlockToTasks?.(text);
+      editor.view.focus();
+    } else if (act === "duplicate") {
       const copy = liveNode.copy(liveNode.content);
       dispatch(state.tr.insert(targetInfo.end, copy));
       editor.view.focus();

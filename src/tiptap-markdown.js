@@ -79,7 +79,8 @@ export function renderInlineMarkdown(raw, opts = {}) {
   // Escape remaining raw HTML
   src = escapeHtml(src);
 
-  // 6. Emphasis & strikethrough
+  // 6. Emphasis, highlight & strikethrough
+  src = src.replace(/==([^=\n]+)==/g, '<mark class="daijiro-highlight">$1</mark>');
   src = src.replace(/~~([^~\n]+)~~/g, "<s>$1</s>");
   src = src.replace(/\*\*\*([^*\n]+)\*\*\*/g, "<strong><em>$1</em></strong>");
   src = src.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
@@ -435,6 +436,7 @@ function serializeInline(node) {
       const hasBold = marks.some((m) => m.type.name === "bold");
       const hasItalic = marks.some((m) => m.type.name === "italic");
       const hasStrike = marks.some((m) => m.type.name === "strike");
+      const hasHighlight = marks.some((m) => m.type.name === "highlight");
 
       if (hasCode) {
         text = `\`${text}\``;
@@ -442,10 +444,11 @@ function serializeInline(node) {
         if (hasStrike) text = `~~${text}~~`;
         if (hasBold) text = `**${text}**`;
         if (hasItalic) text = `*${text}*`;
+        if (hasHighlight) text = `==${text}==`;
       }
       if (linkMark && linkMark.attrs && linkMark.attrs.href) {
         const href = linkMark.attrs.href;
-        if (!hasBold && !hasItalic && !hasStrike && !hasCode && text.trim() === href) {
+        if (!hasBold && !hasItalic && !hasStrike && !hasHighlight && !hasCode && text.trim() === href) {
           text = href;
         } else {
           text = `[${text}](${href})`;

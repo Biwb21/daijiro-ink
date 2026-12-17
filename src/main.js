@@ -268,6 +268,44 @@ import { createEditor } from "./editor.js";
     window.open(url, "_blank", "noopener,noreferrer");
   }
 
+  async function sendTextToDaijiroTasks(rawText) {
+    const text = String(rawText || "").trim();
+    if (!text) {
+      showToast("Selecione um texto ou posicione o cursor em uma tarefa");
+      return;
+    }
+    if (!invoke) {
+      showToast("Tarefa enviada para o Daijiro Tasks");
+      return;
+    }
+    try {
+      await invoke("send_task_to_daijiro_tasks", {
+        text,
+        sourceNote: stripNoteExtension(state.name) || "Sem título",
+        sourcePath: state.path || null,
+      });
+      DaijiroSound.playPet();
+      showToast("Tarefa enviada para o Daijiro Tasks");
+    } catch (err) {
+      showToast(String(err));
+    }
+  }
+
+  function updateFormatActiveStates(activeMap) {
+    if (!activeMap) return;
+    toolbarButtons.forEach((btn) => {
+      const key = btn.dataset.tb;
+      if (!key || key === "sendTask" || key === "wikilink" || key === "image") return;
+      btn.classList.toggle("active", Boolean(activeMap[key]));
+    });
+    selectionButtons.forEach((btn) => {
+      const key = btn.dataset.sel;
+      if (!key || key === "sendTask" || key === "wikilink") return;
+      const mappedKey = key === "code" ? "inlineCode" : key;
+      btn.classList.toggle("active", Boolean(activeMap[mappedKey]));
+    });
+  }
+
   const cmEditor = createEditor(editorHost, {
     onDocChange(text) {
       state.dirty = true;
@@ -287,6 +325,12 @@ import { createEditor } from "./editor.js";
     },
     onSelectionChange(info) {
       updateSelectionMenu(info);
+    },
+    onFormatStateChange(activeMap) {
+      updateFormatActiveStates(activeMap);
+    },
+    onSendBlockToTasks(text) {
+      sendTextToDaijiroTasks(text);
     },
     onEnter() {
       DaijiroSound.playEnter();
@@ -336,8 +380,7 @@ import { createEditor } from "./editor.js";
     if (!selectionMenu) return;
     if (
       !info ||
-      !info.start ||
-      !info.end ||
+      (!info.rect && (!info.start || !info.end)) ||
       (daijiroDialogOverlay && !daijiroDialogOverlay.classList.contains("hidden")) ||
       (quickSwitcherOverlay && !quickSwitcherOverlay.classList.contains("hidden")) ||
       (moveModalOverlay && !moveModalOverlay.classList.contains("hidden")) ||
@@ -347,18 +390,23 @@ import { createEditor } from "./editor.js";
       return;
     }
 
+    const selBox = info.rect || {
+      top: Math.min(info.start.top, info.end.top),
+      bottom: Math.max(info.start.bottom, info.end.bottom),
+      left: Math.min(info.start.left, info.end.left),
+      right: Math.max(info.start.right, info.end.right),
+    };
+
     selectionMenu.classList.remove("hidden");
     const rect = selectionMenu.getBoundingClientRect();
-    const topY = Math.min(info.start.top, info.end.top);
-    const bottomY = Math.max(info.start.bottom, info.end.bottom);
-    const midX = (info.start.left + info.end.right) / 2;
+    const midX = (selBox.left + selBox.right) / 2;
 
     let left = midX - rect.width / 2;
     left = Math.max(10, Math.min(window.innerWidth - rect.width - 10, left));
 
-    let top = topY - rect.height - 10;
+    let top = selBox.top - rect.height - 10;
     if (top < 10) {
-      top = bottomY + 10;
+      top = selBox.bottom + 10;
     }
     top = Math.min(window.innerHeight - rect.height - 10, Math.max(10, top));
 
@@ -2309,11 +2357,8 @@ import { createEditor } from "./editor.js";
       case "code":
         cmEditor.wrapSelection("`", "`", "código");
         break;
-      case "heading":
-        cmEditor.cycleHeading();
-        break;
-      case "quote":
-        cmEditor.toggleLinePrefix("> ");
+      case "highlight":
+        cmEditor.toggleHighlight();
         break;
       case "wikilink":
         cmEditor.wrapSelection("[[", "]]", "Nota");
@@ -2321,6 +2366,12 @@ import { createEditor } from "./editor.js";
       case "link":
         cmEditor.insertMarkdownLink();
         break;
+      case "sendTask": {
+        const selected = cmEditor.getSelectedText();
+        hideSelectionMenu();
+        sendTextToDaijiroTasks(selected);
+        break;
+      }
     }
   }
 
@@ -2350,6 +2401,14 @@ import { createEditor } from "./editor.js";
   if (btnRawMode) btnRawMode.addEventListener("click", toggleRawMode);
 
   // ---------- Minimalist Toolbar Actions ----------
+  if (editorToolbar) {
+    editorToolbar.addEventListener("mousedown", (e) => {
+      if (e.target.closest(".tb-btn")) {
+        e.preventDefault();
+      }
+    });
+  }
+
   async function handleToolbarAction(action) {
     switch (action) {
       case "h1":
@@ -2364,8 +2423,17 @@ import { createEditor } from "./editor.js";
       case "italic":
         cmEditor.wrapSelection("*", "*", "itálico");
         break;
+      case "strike":
+        cmEditor.wrapSelection("~~", "~~", "tachado");
+        break;
+      case "inlineCode":
+        cmEditor.wrapSelection("`", "`", "código");
+        break;
       case "list":
         cmEditor.toggleLinePrefix("- ");
+        break;
+      case "orderedList":
+        cmEditor.toggleOrderedList();
         break;
       case "task":
         cmEditor.toggleLinePrefix("- [ ] ");
@@ -2378,9 +2446,6 @@ import { createEditor } from "./editor.js";
         break;
       case "table":
         cmEditor.insertTableTemplate();
-        break;
-      case "columns":
-        cmEditor.insertColumnsTemplate(2);
         break;
       case "wikilink":
         cmEditor.insertWikilinkTrigger();
@@ -2401,6 +2466,9 @@ import { createEditor } from "./editor.js";
         }
         break;
       }
+      case "sendTask":
+        await sendTextToDaijiroTasks(cmEditor.getSelectedOrCurrentBlockText());
+        break;
     }
   }
 
