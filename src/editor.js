@@ -1,658 +1,635 @@
-import {
-  EditorState,
-  Compartment,
-  Prec,
-  Transaction,
-  EditorSelection,
-} from "@codemirror/state";
-import {
-  EditorView,
-  keymap,
-  drawSelection,
-  highlightActiveLine,
-  placeholder,
-} from "@codemirror/view";
-import {
-  defaultKeymap,
-  history,
-  historyKeymap,
-  indentMore,
-  indentLess,
-} from "@codemirror/commands";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import {
-  HighlightStyle,
-  syntaxHighlighting,
-  indentUnit,
-} from "@codemirror/language";
-import { tags } from "@lezer/highlight";
-import { startCompletion } from "@codemirror/autocomplete";
+import { Editor } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import TaskList from "@tiptap/extension-task-list";
+import TaskItem from "@tiptap/extension-task-item";
+import Link from "@tiptap/extension-link";
+import Placeholder from "@tiptap/extension-placeholder";
+import Table from "@tiptap/extension-table";
+import TableRow from "@tiptap/extension-table-row";
+import TableCell from "@tiptap/extension-table-cell";
+import TableHeader from "@tiptap/extension-table-header";
+import { TextSelection } from "@tiptap/pm/state";
 
-const daijiroHighlightStyle = HighlightStyle.define([
-  { tag: tags.heading1, color: "var(--cream-bright)", fontWeight: "700" },
-  { tag: tags.heading2, color: "var(--cream-bright)", fontWeight: "700" },
-  { tag: tags.heading3, color: "var(--cream-bright)", fontWeight: "600" },
-  { tag: [tags.heading4, tags.heading5, tags.heading6], color: "var(--cream-bright)", fontWeight: "600" },
-  { tag: tags.strong, color: "var(--cream-bright)", fontWeight: "700" },
-  { tag: tags.emphasis, color: "var(--cream)", fontStyle: "italic" },
-  { tag: tags.strikethrough, textDecoration: "line-through", color: "var(--muted)" },
-  { tag: tags.quote, color: "var(--cream-soft)", fontStyle: "italic" },
-  { tag: [tags.monospace, tags.processingInstruction], color: "var(--cream-soft)" },
-  { tag: [tags.link, tags.url], color: "var(--accent-text)" },
-  { tag: tags.meta, color: "var(--muted)" },
-]);
+import { markdownToHtml, docToMarkdown } from "./tiptap-markdown.js";
+import {
+  Column,
+  ColumnList,
+  Callout,
+  Wikilink,
+  DaijiroImage,
+  LinkCard,
+  DaijiroBehavior,
+} from "./tiptap-extensions.js";
+import { attachSlashAndWikilinkMenu } from "./slash-menu.js";
+import { attachBlockDragController } from "./block-drag.js";
 
 export function createEditor(hostEl, callbacks = {}) {
   let hemingwayEnabled = false;
   let typewriterEnabled = false;
-  let typingPulseTimer = null;
+  let isRawMode = false;
   let suppressDocChange = false;
   let isPointerSelecting = false;
+  let typingPulseTimer = null;
 
-  const livePreviewCompartment = new Compartment();
-  const autocompleteCompartment = new Compartment();
+  const resolveImageSrc = callbacks.resolveImageSrc || ((s) => s);
 
-  function handleSmartListEnter(view) {
-    const sel = view.state.selection.main;
-    if (!sel.empty) return false;
+  // Scroll container inside #editor-host (mirrors .cm-scroller geometry & scrolling)
+  const scrollerEl = document.createElement("div");
+  scrollerEl.className = "tiptap-scroller";
 
-    const line = view.state.doc.lineAt(sel.head);
-    const lineBeforeCaret = line.text.slice(0, sel.head - line.from);
-    const restOfLine = line.text.slice(sel.head - line.from);
+  const mountEl = document.createElement("div");
+  mountEl.className = "tiptap-mount";
+  scrollerEl.appendChild(mountEl);
 
-    const taskMatch = lineBeforeCaret.match(/^(\s*)([-*+])\s+\[( |x|X)\]\s+(.*)$/);
-    if (taskMatch) {
-      const [, indent, bullet, , content] = taskMatch;
-      if (content.trim() === "" && restOfLine.trim() === "") {
-        view.dispatch({
-          changes: { from: line.from, to: sel.head, insert: "" },
-          scrollIntoView: true,
-        });
-      } else {
-        const ins = `\n${indent}${bullet} [ ] `;
-        view.dispatch({
-          changes: { from: sel.head, to: sel.head, insert: ins },
-          selection: EditorSelection.cursor(sel.head + ins.length),
-          scrollIntoView: true,
-        });
-      }
-      return true;
-    }
+  // Optional Raw Markdown <textarea> for </> inspection toggle
+  const rawTextarea = document.createElement("textarea");
+  rawTextarea.className = "raw-md-textarea hidden";
+  rawTextarea.spellcheck = false;
+  rawTextarea.setAttribute("aria-label", "Editor Markdown cru");
+  rawTextarea.placeholder = "Markdown cru…";
 
-    const bulletMatch = lineBeforeCaret.match(/^(\s*)([-*+])\s+(.*)$/);
-    if (bulletMatch) {
-      const [, indent, bullet, content] = bulletMatch;
-      if (content.trim() === "" && restOfLine.trim() === "") {
-        view.dispatch({
-          changes: { from: line.from, to: sel.head, insert: "" },
-          scrollIntoView: true,
-        });
-      } else {
-        const ins = `\n${indent}${bullet} `;
-        view.dispatch({
-          changes: { from: sel.head, to: sel.head, insert: ins },
-          selection: EditorSelection.cursor(sel.head + ins.length),
-          scrollIntoView: true,
-        });
-      }
-      return true;
-    }
+  hostEl.innerHTML = "";
+  hostEl.appendChild(scrollerEl);
+  hostEl.appendChild(rawTextarea);
 
-    const orderedMatch = lineBeforeCaret.match(/^(\s*)(\d+)([.)])\s+(.*)$/);
-    if (orderedMatch) {
-      const [, indent, numStr, punct, content] = orderedMatch;
-      if (content.trim() === "" && restOfLine.trim() === "") {
-        view.dispatch({
-          changes: { from: line.from, to: sel.head, insert: "" },
-          scrollIntoView: true,
-        });
-      } else {
-        const nextNum = parseInt(numStr, 10) + 1;
-        const ins = `\n${indent}${nextNum}${punct} `;
-        view.dispatch({
-          changes: { from: sel.head, to: sel.head, insert: ins },
-          selection: EditorSelection.cursor(sel.head + ins.length),
-          scrollIntoView: true,
-        });
-      }
-      return true;
-    }
+  let slashMenu = null;
+  let blockDrag = null;
 
-    const quoteMatch = lineBeforeCaret.match(/^(\s*>\s?)(.*)$/);
-    if (quoteMatch) {
-      const [, prefix, content] = quoteMatch;
-      if (content.trim() === "" && restOfLine.trim() === "") {
-        view.dispatch({
-          changes: { from: line.from, to: sel.head, insert: "" },
-          scrollIntoView: true,
-        });
-      } else {
-        const ins = `\n${prefix}`;
-        view.dispatch({
-          changes: { from: sel.head, to: sel.head, insert: ins },
-          selection: EditorSelection.cursor(sel.head + ins.length),
-          scrollIntoView: true,
-        });
-      }
-      return true;
-    }
-
-    return false;
-  }
-
-  function handleSmartTab(view) {
-    const sel = view.state.selection.main;
-    const line = view.state.doc.lineAt(sel.head);
-    const isListLine = /^\s*([-*+]\s+|\d+[.)]\s+)/.test(line.text);
-    if (!sel.empty || isListLine) {
-      return indentMore(view);
-    }
-    view.dispatch({
-      changes: { from: sel.from, to: sel.to, insert: "  " },
-      selection: EditorSelection.cursor(sel.from + 2),
-      scrollIntoView: true,
-    });
-    return true;
-  }
-
-  function centerActiveLine(smooth = true) {
-    if (!typewriterEnabled) return;
+  function centerActiveBlockIfTypewriter() {
+    if (!typewriterEnabled || isRawMode) return;
     requestAnimationFrame(() => {
-      const head = view.state.selection.main.head;
-      const coords = view.coordsAtPos(head);
-      if (!coords) return;
-      const scroller = view.scrollDOM;
-      const scrollerRect = scroller.getBoundingClientRect();
-      const targetOffset = scrollerRect.top + scrollerRect.height * 0.44;
-      const delta = coords.top - targetOffset;
-      if (Math.abs(delta) > 3) {
-        scroller.scrollBy({
-          top: delta,
-          behavior: smooth ? "smooth" : "auto",
-        });
-      }
+      try {
+        const { from } = editor.state.selection;
+        const coords = editor.view.coordsAtPos(from);
+        const scrollerRect = scrollerEl.getBoundingClientRect();
+        const targetOffset = scrollerRect.top + scrollerRect.height * 0.45;
+        const delta = coords.top - targetOffset;
+        if (Math.abs(delta) > 12) {
+          scrollerEl.scrollBy({ top: delta, behavior: "smooth" });
+        }
+      } catch (_) {}
     });
   }
 
-  const hemingwayFilter = EditorState.transactionFilter.of((tr) => {
-    if (hemingwayEnabled && tr.docChanged && tr.isUserEvent("delete")) {
-      return [];
-    }
-    return tr;
-  });
-
-  const smartKeymap = Prec.high(
-    keymap.of([
-      {
-        key: "Enter",
-        run: (v) => handleSmartListEnter(v),
-      },
-      {
-        key: "Tab",
-        run: (v) => handleSmartTab(v),
-        shift: (v) => indentLess(v),
-      },
-    ])
-  );
-
-  const hemingwayKeymap = Prec.highest(
-    keymap.of([
-      {
-        key: "Backspace",
-        run: () => {
-          if (!hemingwayEnabled) return false;
-          if (callbacks.onBlock) callbacks.onBlock();
-          return true;
-        },
-      },
-      {
-        key: "Delete",
-        run: () => {
-          if (!hemingwayEnabled) return false;
-          if (callbacks.onBlock) callbacks.onBlock();
-          return true;
-        },
-      },
-      {
-        key: "Mod-x",
-        run: () => {
-          if (!hemingwayEnabled) return false;
-          if (callbacks.onBlock) callbacks.onBlock();
-          return true;
-        },
-      },
-    ])
-  );
-
-  const domHandlers = EditorView.domEventHandlers({
-    keydown(e) {
-      if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (callbacks.onEnter) callbacks.onEnter();
-      }
-    },
-    mousedown(e, v) {
-      isPointerSelecting = true;
-      if (callbacks.onSelectionChange) {
-        callbacks.onSelectionChange(null);
-      }
-      if (e.target === v.scrollDOM) {
-        requestAnimationFrame(() => v.focus());
-      }
-    },
-  });
-
-  function emitSelection(forceHide = false) {
+  function emitSelectionForBubbleMenu() {
     if (!callbacks.onSelectionChange) return;
-    if (forceHide || isPointerSelecting || !view.hasFocus) {
+    if (isRawMode || !editor) {
       callbacks.onSelectionChange(null);
       return;
     }
-    const sel = view.state.selection.main;
-    if (sel.empty) {
+    const { from, to, empty } = editor.state.selection;
+    if (empty || isPointerSelecting || slashMenu?.isOpen()) {
       callbacks.onSelectionChange(null);
       return;
     }
-    const start = view.coordsAtPos(sel.from);
-    const end = view.coordsAtPos(sel.to);
-    if (!start || !end) {
+    if (editor.isActive("codeBlock")) {
       callbacks.onSelectionChange(null);
       return;
     }
-    callbacks.onSelectionChange({ from: sel.from, to: sel.to, start, end });
+    try {
+      const start = editor.view.coordsAtPos(from);
+      const end = editor.view.coordsAtPos(to);
+      callbacks.onSelectionChange({
+        from,
+        to,
+        start,
+        end,
+        text: editor.state.doc.textBetween(from, to, " "),
+      });
+    } catch (_) {
+      callbacks.onSelectionChange(null);
+    }
   }
 
-  const updateListener = EditorView.updateListener.of((update) => {
-    if (update.focusChanged) {
-      if (callbacks.onFocusChange) {
-        callbacks.onFocusChange(update.view.hasFocus);
-      }
-      if (!update.view.hasFocus && callbacks.onSelectionChange) {
-        callbacks.onSelectionChange(null);
-      }
-    }
-
-    if (update.docChanged && !suppressDocChange) {
-      update.view.dom.classList.add("cm-typing");
-      clearTimeout(typingPulseTimer);
-      typingPulseTimer = setTimeout(() => {
-        update.view.dom.classList.remove("cm-typing");
-      }, 450);
-
-      if (callbacks.onDocChange) {
-        callbacks.onDocChange(update.state.doc.toString());
-      }
-    }
-
-    const isUserEdit = update.docChanged && update.transactions.some(
-      (tr) => tr.isUserEvent("input") || tr.isUserEvent("delete")
-    );
-
-    if (isUserEdit && !suppressDocChange) {
-      emitSelection(true);
-    } else if ((update.selectionSet || update.docChanged) && !suppressDocChange) {
-      emitSelection(false);
-    }
-
-    if (update.selectionSet || update.docChanged) {
-      if (callbacks.onCursorChange) {
-        callbacks.onCursorChange();
-      }
-      if (typewriterEnabled && (update.docChanged || update.selectionSet)) {
-        centerActiveLine(true);
-      }
-    }
-  });
-
-  const state = EditorState.create({
-    doc: "",
+  const editor = new Editor({
+    element: mountEl,
     extensions: [
-      markdown({ base: markdownLanguage }),
-      syntaxHighlighting(daijiroHighlightStyle),
-      history(),
-      drawSelection({ cursorBlinkRate: 0 }),
-      highlightActiveLine(),
-      indentUnit.of("  "),
-      EditorView.lineWrapping,
-      placeholder("Comece a escrever em Markdown... Use [[Nome da Nota]] para conectar ideias."),
-      hemingwayFilter,
-      hemingwayKeymap,
-      smartKeymap,
-      keymap.of([...defaultKeymap, ...historyKeymap]),
-      domHandlers,
-      updateListener,
-      livePreviewCompartment.of([]),
-      autocompleteCompartment.of([]),
-      EditorView.contentAttributes.of({
-        spellcheck: "true",
-        "aria-label": "Editor Markdown",
+      StarterKit.configure({
+        heading: { levels: [1, 2, 3, 4, 5, 6] },
+        codeBlock: true,
+        blockquote: true,
+        horizontalRule: true,
+      }),
+      TaskList,
+      TaskItem.configure({
+        nested: true,
+      }),
+      DaijiroImage.configure({
+        inline: false,
+        allowBase64: true,
+      }),
+      Link.configure({
+        openOnClick: false,
+        autolink: true,
+        linkOnPaste: true,
+      }),
+      Placeholder.configure({
+        placeholder:
+          "Comece a escrever… (digite / para blocos, [[ para notas, ou arraste ⋮⋮ para colunas)",
+      }),
+      Table.configure({
+        resizable: false,
+      }),
+      TableRow,
+      TableHeader,
+      TableCell,
+      Column,
+      ColumnList,
+      Callout,
+      Wikilink.configure({
+        onOpenWikilink: (target) => callbacks.onOpenWikilink?.(target),
+      }),
+      LinkCard.configure({
+        fetchLinkPreview: callbacks.fetchLinkPreview || null,
+        onOpenExternalUrl: callbacks.onOpenExternalUrl || null,
+      }),
+      DaijiroBehavior.configure({
+        isHemingway: () => hemingwayEnabled,
+        onBlock: () => callbacks.onBlock?.(),
+        onEnter: () => callbacks.onEnter?.(),
+        isMenuOpen: () => Boolean(slashMenu?.isOpen()),
       }),
     ],
+    content: "<p></p>",
+    editorProps: {
+      attributes: {
+        class: "daijiro-prosemirror",
+        spellcheck: "false",
+      },
+      handleClick(_view, _pos, event) {
+        const target = event.target;
+        if (target instanceof HTMLElement) {
+          if (target.matches('input[type="checkbox"]')) {
+            callbacks.onToggleTask?.();
+          }
+          const anchor = target.closest("a");
+          if (anchor && anchor.href && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            callbacks.onOpenExternalUrl?.(anchor.href);
+            return true;
+          }
+        }
+        return false;
+      },
+    },
+    onUpdate({ editor: ed }) {
+      ed.view.dom.classList.add("is-typing");
+      clearTimeout(typingPulseTimer);
+      typingPulseTimer = setTimeout(() => {
+        ed.view.dom.classList.remove("is-typing");
+      }, 420);
+
+      if (suppressDocChange || isRawMode) return;
+      const md = docToMarkdown(ed.state.doc);
+      rawTextarea.value = md;
+      callbacks.onDocChange?.(md);
+    },
+    onSelectionUpdate() {
+      callbacks.onCursorChange?.();
+      centerActiveBlockIfTypewriter();
+      emitSelectionForBubbleMenu();
+    },
   });
 
-  const view = new EditorView({
-    state,
-    parent: hostEl,
+  // Attach Slash + [[ Wikilink Floating Menu
+  slashMenu = attachSlashAndWikilinkMenu(editor, {
+    isRawMode: () => isRawMode,
+    getVaultNoteCompletions: callbacks.getVaultNoteCompletions || (() => []),
+    onInsertImage: () => callbacks.onRequestImage?.(),
   });
 
+  // Attach Notion-style ⋮⋮ Block Handle + Drag-and-Drop Columns
+  const paneEl = hostEl.closest("#editor-pane") || hostEl;
+  blockDrag = attachBlockDragController(paneEl, editor, {
+    isRawMode: () => isRawMode,
+  });
+
+  // Pointer selection guard so bubble menu doesn't flicker mid-drag
+  editor.view.dom.addEventListener("mousedown", () => {
+    isPointerSelecting = true;
+    callbacks.onSelectionChange?.(null);
+  });
   window.addEventListener("mouseup", () => {
     if (!isPointerSelecting) return;
     isPointerSelecting = false;
-    requestAnimationFrame(() => emitSelection(false));
+    setTimeout(emitSelectionForBubbleMenu, 0);
   });
 
-  view.scrollDOM.addEventListener(
-    "scroll",
-    () => {
-      if (callbacks.onSelectionChange) {
-        callbacks.onSelectionChange(null);
-      }
-    },
-    { passive: true }
-  );
+  // Clicking empty padding below content focuses end of document
+  scrollerEl.addEventListener("mousedown", (e) => {
+    if (e.target === scrollerEl || e.target === mountEl) {
+      e.preventDefault();
+      editor.commands.focus("end");
+    }
+  });
+  scrollerEl.addEventListener("scroll", () => {
+    callbacks.onSelectionChange?.(null);
+  });
 
+  // Raw textarea events
+  rawTextarea.addEventListener("input", () => {
+    if (suppressDocChange || !isRawMode) return;
+    callbacks.onDocChange?.(rawTextarea.value);
+  });
+  rawTextarea.addEventListener("keydown", (e) => {
+    if (hemingwayEnabled && (e.key === "Backspace" || e.key === "Delete")) {
+      e.preventDefault();
+      callbacks.onBlock?.();
+      return;
+    }
+    if (e.key === "Enter") {
+      callbacks.onEnter?.();
+    }
+  });
+
+  // Raw textarea helpers
+  function updateRawLine(transformFn) {
+    const val = rawTextarea.value;
+    const start = rawTextarea.selectionStart;
+    const lineStart = val.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+    let lineEnd = val.indexOf("\n", start);
+    if (lineEnd === -1) lineEnd = val.length;
+    const line = val.slice(lineStart, lineEnd);
+    const nextLine = transformFn(line);
+    rawTextarea.value = val.slice(0, lineStart) + nextLine + val.slice(lineEnd);
+    const pos = lineStart + nextLine.length;
+    rawTextarea.selectionStart = pos;
+    rawTextarea.selectionEnd = pos;
+    rawTextarea.focus();
+    callbacks.onDocChange?.(rawTextarea.value);
+  }
+
+  function wrapRawSelection(before, after, fallback) {
+    const start = rawTextarea.selectionStart;
+    const end = rawTextarea.selectionEnd;
+    const val = rawTextarea.value;
+    const selected = val.slice(start, end);
+    let insert;
+    if (selected.startsWith(before) && selected.endsWith(after) && selected.length >= before.length + after.length) {
+      insert = selected.slice(before.length, selected.length - after.length);
+    } else {
+      insert = `${before}${selected || fallback}${after}`;
+    }
+    rawTextarea.value = val.slice(0, start) + insert + val.slice(end);
+    rawTextarea.selectionStart = start;
+    rawTextarea.selectionEnd = start + insert.length;
+    rawTextarea.focus();
+    callbacks.onDocChange?.(rawTextarea.value);
+  }
+
+  // Public API consumed by src/main.js
   return {
-    view,
-    getValue() {
-      return view.state.doc.toString();
+    get view() {
+      return isRawMode ? { dom: rawTextarea } : editor.view;
     },
+
+    get editor() {
+      return editor;
+    },
+
+    getValue() {
+      return isRawMode ? rawTextarea.value : docToMarkdown(editor.state.doc);
+    },
+
     setValue(text, moveCursorEnd = false) {
-      const next = String(text ?? "");
-      const anchor = moveCursorEnd ? next.length : 0;
+      const normalized = String(text || "");
+      rawTextarea.value = normalized;
       suppressDocChange = true;
       try {
-        view.dispatch({
-          changes: { from: 0, to: view.state.doc.length, insert: next },
-          selection: EditorSelection.cursor(anchor),
-          annotations: Transaction.addToHistory.of(false),
-        });
+        const html = markdownToHtml(normalized, { resolveImageSrc });
+        editor.commands.setContent(html, false);
+        if (moveCursorEnd) {
+          editor.commands.focus("end");
+        }
       } finally {
         suppressDocChange = false;
       }
+      slashMenu?.close();
+      blockDrag?.hide();
     },
+
     focus() {
-      view.focus();
+      if (isRawMode) rawTextarea.focus();
+      else editor.commands.focus();
     },
+
     focusStart() {
-      view.dispatch({
-        selection: EditorSelection.cursor(0),
-        effects: EditorView.scrollIntoView(0, { y: "nearest" }),
-      });
-      view.focus();
+      if (isRawMode) {
+        rawTextarea.selectionStart = 0;
+        rawTextarea.selectionEnd = 0;
+        rawTextarea.focus();
+      } else {
+        editor.commands.focus("start");
+      }
     },
+
     hasFocus() {
-      return view.hasFocus;
+      return isRawMode ? document.activeElement === rawTextarea : editor.isFocused;
     },
+
     setHemingway(val) {
       hemingwayEnabled = Boolean(val);
     },
+
     setTypewriter(val) {
       typewriterEnabled = Boolean(val);
-      if (typewriterEnabled) centerActiveLine(true);
+      if (typewriterEnabled) centerActiveBlockIfTypewriter();
     },
-    centerActiveLine,
-    setLivePreviewExtension(ext) {
-      view.dispatch({
-        effects: livePreviewCompartment.reconfigure(ext || []),
-      });
-    },
-    setAutocompleteExtension(ext) {
-      view.dispatch({
-        effects: autocompleteCompartment.reconfigure(ext || []),
-      });
-    },
-    getSelectionRange() {
-      const sel = view.state.selection.main;
-      return { from: sel.from, to: sel.to, head: sel.head, anchor: sel.anchor };
-    },
-    replaceDocRange(from, to, insert, cursorOffset = null) {
-      const nextCursor = cursorOffset === null ? from + insert.length : from + cursorOffset;
-      view.dispatch({
-        changes: { from, to, insert },
-        selection: EditorSelection.cursor(nextCursor),
-        scrollIntoView: true,
-      });
-      view.focus();
-    },
-    toggleLinePrefix(prefix) {
-      const sel = view.state.selection.main;
-      const line = view.state.doc.lineAt(sel.from);
-      if (line.text.startsWith(prefix)) {
-        const delta = -prefix.length;
-        const nextAnchor = Math.max(line.from, sel.anchor + delta);
-        const nextHead = Math.max(line.from, sel.head + delta);
-        view.dispatch({
-          changes: { from: line.from, to: line.from + prefix.length, insert: "" },
-          selection: EditorSelection.range(nextAnchor, nextHead),
-          scrollIntoView: true,
-        });
+
+    setRawMode(enabled) {
+      const next = Boolean(enabled);
+      if (next === isRawMode) return;
+      isRawMode = next;
+      slashMenu?.close();
+      blockDrag?.hide();
+      callbacks.onSelectionChange?.(null);
+
+      if (isRawMode) {
+        rawTextarea.value = docToMarkdown(editor.state.doc);
+        scrollerEl.classList.add("hidden");
+        rawTextarea.classList.remove("hidden");
       } else {
-        // Strip existing heading prefix if toggling between H1/H2
-        const headingStrip = /^#{1,6}\s+/.exec(line.text);
-        const stripLen = /^#{1,6}\s+$/.test(prefix) && headingStrip ? headingStrip[0].length : 0;
-        const delta = prefix.length - stripLen;
-        const nextAnchor = Math.max(line.from + prefix.length, sel.anchor + delta);
-        const nextHead = Math.max(line.from + prefix.length, sel.head + delta);
-        view.dispatch({
-          changes: { from: line.from, to: line.from + stripLen, insert: prefix },
-          selection: EditorSelection.range(nextAnchor, nextHead),
-          scrollIntoView: true,
-        });
+        suppressDocChange = true;
+        try {
+          const html = markdownToHtml(rawTextarea.value, { resolveImageSrc });
+          editor.commands.setContent(html, false);
+        } finally {
+          suppressDocChange = false;
+        }
+        rawTextarea.classList.add("hidden");
+        scrollerEl.classList.remove("hidden");
       }
-      view.focus();
     },
+
+    isOverlayMenuOpen() {
+      return Boolean(slashMenu?.isOpen());
+    },
+
+    closeOverlayMenus() {
+      slashMenu?.close();
+      blockDrag?.hide();
+    },
+
+    toggleLinePrefix(prefix) {
+      if (isRawMode) {
+        updateRawLine((line) =>
+          line.startsWith(prefix) ? line.slice(prefix.length) : `${prefix}${line}`
+        );
+        return;
+      }
+
+      const chain = editor.chain().focus();
+      if (prefix === "# ") chain.toggleHeading({ level: 1 }).run();
+      else if (prefix === "## ") chain.toggleHeading({ level: 2 }).run();
+      else if (prefix === "### ") chain.toggleHeading({ level: 3 }).run();
+      else if (prefix === "- ") chain.toggleBulletList().run();
+      else if (prefix === "- [ ] ") chain.toggleTaskList().run();
+      else if (prefix === "> ") chain.toggleBlockquote().run();
+      else chain.toggleBulletList().run();
+    },
+
     cycleHeading() {
-      const sel = view.state.selection.main;
-      const line = view.state.doc.lineAt(sel.from);
-      const match = /^(#{1,6})\s+/.exec(line.text);
-      let stripLen = 0;
-      let nextPrefix = "# ";
-      if (match) {
-        stripLen = match[0].length;
-        nextPrefix = match[1].length === 1 ? "## " : "";
-      }
-      const delta = nextPrefix.length - stripLen;
-      const minPos = line.from + nextPrefix.length;
-      const nextAnchor = Math.max(minPos, sel.anchor + delta);
-      const nextHead = Math.max(minPos, sel.head + delta);
-      view.dispatch({
-        changes: { from: line.from, to: line.from + stripLen, insert: nextPrefix },
-        selection: EditorSelection.range(nextAnchor, nextHead),
-        scrollIntoView: true,
-      });
-      view.focus();
-    },
-    wrapSelection(before, after = before, fallback = "texto") {
-      const sel = view.state.selection.main;
-      const doc = view.state.doc;
-      const selected = doc.sliceString(sel.from, sel.to);
-      const bLen = before.length;
-      const aLen = after.length;
-
-      // Disambiguate *italic* vs **bold** when marker is single "*"
-      const isSingleStar = before === "*" && after === "*";
-      let hasOuter = false;
-      if (sel.from >= bLen && sel.to + aLen <= doc.length) {
-        const outerLeft = doc.sliceString(sel.from - bLen, sel.from);
-        const outerRight = doc.sliceString(sel.to, sel.to + aLen);
-        if (outerLeft === before && outerRight === after) {
-          if (isSingleStar) {
-            let ls = 0;
-            while (sel.from - ls - 1 >= 0 && doc.sliceString(sel.from - ls - 1, sel.from - ls) === "*") ls++;
-            let rs = 0;
-            while (sel.to + rs + 1 <= doc.length && doc.sliceString(sel.to + rs, sel.to + rs + 1) === "*") rs++;
-            hasOuter = ls % 2 === 1 && rs % 2 === 1;
-          } else {
-            hasOuter = true;
-          }
-        }
-      }
-
-      if (hasOuter) {
-        view.dispatch({
-          changes: [
-            { from: sel.from - bLen, to: sel.from, insert: "" },
-            { from: sel.to, to: sel.to + aLen, insert: "" },
-          ],
-          selection: EditorSelection.range(sel.from - bLen, sel.to - bLen),
-          scrollIntoView: true,
+      if (isRawMode) {
+        updateRawLine((line) => {
+          if (line.startsWith("### ")) return line.slice(4);
+          if (line.startsWith("## ")) return `### ${line.slice(3)}`;
+          if (line.startsWith("# ")) return `## ${line.slice(2)}`;
+          return `# ${line}`;
         });
-        view.focus();
         return;
       }
 
-      let hasInner = false;
-      if (selected.length >= bLen + aLen && selected.startsWith(before) && selected.endsWith(after)) {
-        if (isSingleStar) {
-          const lead = (/^\*+/.exec(selected) || [""])[0].length;
-          const trail = (/\*+$/.exec(selected) || [""])[0].length;
-          hasInner = lead % 2 === 1 && trail % 2 === 1 && lead + trail < selected.length;
-        } else {
-          hasInner = true;
-        }
+      if (editor.isActive("heading", { level: 1 })) {
+        editor.chain().focus().setHeading({ level: 2 }).run();
+      } else if (editor.isActive("heading", { level: 2 })) {
+        editor.chain().focus().setHeading({ level: 3 }).run();
+      } else if (editor.isActive("heading", { level: 3 })) {
+        editor.chain().focus().setParagraph().run();
+      } else {
+        editor.chain().focus().setHeading({ level: 1 }).run();
       }
+    },
 
-      if (hasInner) {
-        const inner = selected.slice(bLen, selected.length - aLen);
-        view.dispatch({
-          changes: { from: sel.from, to: sel.to, insert: inner },
-          selection: EditorSelection.range(sel.from, sel.from + inner.length),
-          scrollIntoView: true,
-        });
-        view.focus();
+    wrapSelection(before, after, fallback = "texto") {
+      if (isRawMode) {
+        wrapRawSelection(before, after, fallback);
         return;
       }
 
-      const content = selected || fallback;
-      const insert = `${before}${content}${after}`;
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert },
-        selection: EditorSelection.range(sel.from + bLen, sel.from + bLen + content.length),
-        scrollIntoView: true,
-      });
-      view.focus();
+      if (before === "**") editor.chain().focus().toggleBold().run();
+      else if (before === "*") editor.chain().focus().toggleItalic().run();
+      else if (before === "~~") editor.chain().focus().toggleStrike().run();
+      else if (before === "`") editor.chain().focus().toggleCode().run();
+      else if (before === "[[") {
+        const { from, to, empty } = editor.state.selection;
+        const selectedText = empty
+          ? fallback
+          : editor.state.doc.textBetween(from, to, " ").trim() || fallback;
+        editor
+          .chain()
+          .focus()
+          .insertContentAt(
+            { from, to },
+            { type: "wikilink", attrs: { target: selectedText, label: selectedText } }
+          )
+          .run();
+      }
     },
-    insertMarkdownLink() {
-      const sel = view.state.selection.main;
-      const selected = view.state.doc.sliceString(sel.from, sel.to) || "texto";
-      const insert = `[${selected}]()`;
-      const urlCursorPos = sel.from + 1 + selected.length + 2;
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert },
-        selection: EditorSelection.cursor(urlCursorPos),
-        scrollIntoView: true,
-      });
-      view.focus();
-    },
+
     insertCodeBlock() {
-      const sel = view.state.selection.main;
-      const selected = view.state.doc.sliceString(sel.from, sel.to);
-      const line = view.state.doc.lineAt(sel.from);
-      const needsLeadingNl = line.text.trim().length > 0 && sel.from === sel.to ? "\n" : "";
-      const body = selected || "";
-      const insert = `${needsLeadingNl}\`\`\`\n${body}\n\`\`\`\n`;
-      const cursorPos = sel.from + needsLeadingNl.length + 4 + body.length;
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert },
-        selection: EditorSelection.cursor(cursorPos),
-        scrollIntoView: true,
-      });
-      view.focus();
-    },
-    insertColumnsTemplate(count = 2) {
-      const sel = view.state.selection.main;
-      const line = view.state.doc.lineAt(sel.from);
-      const prefix = line.text.trim().length > 0 ? "\n\n" : "";
-      const cols = count === 3
-        ? ":::columns\n### Coluna 1\nConteúdo da primeira coluna...\n:::\n### Coluna 2\nConteúdo da segunda coluna...\n:::\n### Coluna 3\nConteúdo da terceira coluna...\n:::end\n"
-        : ":::columns\n### Coluna 1\nConteúdo da esquerda...\n:::\n### Coluna 2\nConteúdo da direita...\n:::end\n";
-      const tpl = `${prefix}${cols}`;
-      const titleOffset = prefix.length + ":::columns\n### ".length;
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert: tpl },
-        selection: EditorSelection.range(
-          sel.from + titleOffset,
-          sel.from + titleOffset + "Coluna 1".length
-        ),
-        scrollIntoView: true,
-      });
-      view.focus();
-    },
-    insertCalloutTemplate(type = "nota", title = "Nota") {
-      const sel = view.state.selection.main;
-      const line = view.state.doc.lineAt(sel.from);
-      const prefix = line.text.trim().length > 0 ? "\n\n" : "";
-      const bodyPlaceholder = "Destaque sua ideia aqui.";
-      const tpl = `${prefix}> [!${type}] ${title}\n> ${bodyPlaceholder}\n`;
-      const bodyOffset = prefix.length + `> [!${type}] ${title}\n> `.length;
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert: tpl },
-        selection: EditorSelection.range(
-          sel.from + bodyOffset,
-          sel.from + bodyOffset + bodyPlaceholder.length
-        ),
-        scrollIntoView: true,
-      });
-      view.focus();
-    },
-    insertTableTemplate() {
-      const sel = view.state.selection.main;
-      const line = view.state.doc.lineAt(sel.from);
-      const prefix = line.text.trim().length > 0 ? "\n\n" : "";
-      const tpl = `${prefix}| Coluna 1 | Coluna 2 |\n| :--- | :--- |\n| Item | Valor |\n`;
-      const firstCellOffset = prefix.length + 2;
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert: tpl },
-        selection: EditorSelection.range(
-          sel.from + firstCellOffset,
-          sel.from + firstCellOffset + "Coluna 1".length
-        ),
-        scrollIntoView: true,
-      });
-      view.focus();
-    },
-    insertWikilinkTrigger() {
-      const sel = view.state.selection.main;
-      const selected = view.state.doc.sliceString(sel.from, sel.to);
-      if (selected) {
-        const insert = `[[${selected}]]`;
-        view.dispatch({
-          changes: { from: sel.from, to: sel.to, insert },
-          selection: EditorSelection.cursor(sel.from + insert.length),
-          scrollIntoView: true,
-        });
-        view.focus();
+      if (isRawMode) {
+        wrapRawSelection("```\n", "\n```", "código");
         return;
       }
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert: "[[" },
-        selection: EditorSelection.cursor(sel.from + 2),
-        scrollIntoView: true,
-      });
-      view.focus();
-      requestAnimationFrame(() => startCompletion(view));
+      editor.chain().focus().toggleCodeBlock().run();
     },
+
+    insertTableTemplate() {
+      if (isRawMode) {
+        const tpl = "\n| Coluna 1 | Coluna 2 |\n| --- | --- |\n| Item | Valor |\n";
+        const pos = rawTextarea.selectionStart;
+        rawTextarea.setRangeText(tpl, pos, rawTextarea.selectionEnd, "end");
+        rawTextarea.focus();
+        callbacks.onDocChange?.(rawTextarea.value);
+        return;
+      }
+      editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+    },
+
+    insertColumnsTemplate(count = 2) {
+      const colCount = Math.max(2, Math.min(3, count));
+      if (isRawMode) {
+        const cols = Array.from(
+          { length: colCount },
+          (_, i) => `<div data-type="column">\n\n### Coluna ${i + 1}\n\nConteúdo...\n\n</div>`
+        ).join("\n");
+        const tpl = `\n<div data-type="column-list">\n${cols}\n</div>\n`;
+        const pos = rawTextarea.selectionStart;
+        rawTextarea.setRangeText(tpl, pos, rawTextarea.selectionEnd, "end");
+        rawTextarea.focus();
+        callbacks.onDocChange?.(rawTextarea.value);
+        return;
+      }
+
+      const columns = Array.from({ length: colCount }, (_, i) => ({
+        type: "column",
+        content: [
+          {
+            type: "heading",
+            attrs: { level: 3 },
+            content: [{ type: "text", text: `Coluna ${i + 1}` }],
+          },
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Conteúdo..." }],
+          },
+        ],
+      }));
+      editor.chain().focus().insertContent({ type: "columnList", content: columns }).run();
+    },
+
+    insertCalloutTemplate(type = "nota", title = "Nota") {
+      if (isRawMode) {
+        const tpl = `\n> [!${type}] ${title}\n> Escreva aqui...\n`;
+        const pos = rawTextarea.selectionStart;
+        rawTextarea.setRangeText(tpl, pos, rawTextarea.selectionEnd, "end");
+        rawTextarea.focus();
+        callbacks.onDocChange?.(rawTextarea.value);
+        return;
+      }
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "callout",
+          attrs: { calloutType: type, calloutTitle: title },
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Escreva aqui..." }] }],
+        })
+        .run();
+    },
+
+    insertWikilinkTrigger() {
+      if (isRawMode) {
+        wrapRawSelection("[[", "]]", "Nota");
+        return;
+      }
+      editor.chain().focus().insertContent("[[").run();
+    },
+
     insertImageMarkdown(relPath, alt = "") {
-      const sel = view.state.selection.main;
-      const insert = `![${alt}](${relPath})`;
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert },
-        selection: EditorSelection.cursor(sel.from + insert.length),
-        scrollIntoView: true,
-      });
-      view.focus();
+      if (isRawMode) {
+        const mdImg = `![${alt}](${relPath})`;
+        const pos = rawTextarea.selectionStart;
+        rawTextarea.setRangeText(mdImg, pos, rawTextarea.selectionEnd, "end");
+        rawTextarea.focus();
+        callbacks.onDocChange?.(rawTextarea.value);
+        return;
+      }
+      const src = resolveImageSrc(relPath) || relPath;
+      editor
+        .chain()
+        .focus()
+        .setImage({ src, rawSrc: relPath, alt })
+        .run();
     },
+
+    async insertMarkdownLink() {
+      if (isRawMode) {
+        const start = rawTextarea.selectionStart;
+        const end = rawTextarea.selectionEnd;
+        const selected = rawTextarea.value.slice(start, end) || "texto";
+        const ins = `[${selected}]()`;
+        rawTextarea.setRangeText(ins, start, end, "start");
+        const urlPos = start + selected.length + 3;
+        rawTextarea.selectionStart = urlPos;
+        rawTextarea.selectionEnd = urlPos;
+        rawTextarea.focus();
+        callbacks.onDocChange?.(rawTextarea.value);
+        return;
+      }
+
+      if (editor.isActive("link") && editor.state.selection.empty) {
+        editor.chain().focus().unsetLink().run();
+        return;
+      }
+
+      const currentHref = editor.getAttributes("link")?.href || "https://";
+      if (callbacks.onRequestLinkUrl) {
+        const url = await callbacks.onRequestLinkUrl(currentHref);
+        if (url === null) return;
+        const trimmed = String(url).trim();
+        if (!trimmed) {
+          editor.chain().focus().unsetLink().run();
+          return;
+        }
+        if (editor.state.selection.empty) {
+          editor
+            .chain()
+            .focus()
+            .insertContent(`<a href="${trimmed}">${trimmed}</a>`)
+            .run();
+        } else {
+          editor.chain().focus().setLink({ href: trimmed }).run();
+        }
+      }
+    },
+
     goToLine(lineNumber) {
-      const total = view.state.doc.lines;
-      const clamped = Math.min(total, Math.max(1, Number(lineNumber) || 1));
-      const line = view.state.doc.line(clamped);
-      view.dispatch({
-        selection: EditorSelection.cursor(line.from),
-        effects: EditorView.scrollIntoView(line.from, { y: "center" }),
-      });
-      view.focus();
-    },
-    getScroller() {
-      return view.scrollDOM;
+      const targetLine = Math.max(1, Number(lineNumber) || 1);
+      if (isRawMode) {
+        const lines = rawTextarea.value.split("\n");
+        let offset = 0;
+        for (let i = 0; i < Math.min(targetLine - 1, lines.length); i += 1) {
+          offset += lines[i].length + 1;
+        }
+        rawTextarea.focus();
+        rawTextarea.selectionStart = offset;
+        rawTextarea.selectionEnd = offset;
+        const lineHeight = parseFloat(getComputedStyle(rawTextarea).lineHeight) || 26;
+        rawTextarea.scrollTop = Math.max(0, (targetLine - 3) * lineHeight);
+        return;
+      }
+
+      // Match serialized line content to ProseMirror textblock
+      const mdLines = docToMarkdown(editor.state.doc).split("\n");
+      const rawLine = (mdLines[targetLine - 1] || "")
+        .replace(/^#{1,6}\s+/, "")
+        .replace(/^>\s*(?:\[![^\]]+\]\s*)?/, "")
+        .replace(/^[-*+]\s+(?:\[[ xX]\]\s+)?/, "")
+        .trim();
+
+      let matchedPos = null;
+      if (rawLine) {
+        const needle = rawLine.slice(0, 40).toLowerCase();
+        editor.state.doc.descendants((node, pos) => {
+          if (matchedPos !== null) return false;
+          if (node.isTextblock && node.textContent.toLowerCase().includes(needle)) {
+            matchedPos = pos + 1;
+            return false;
+          }
+        });
+      }
+
+      if (matchedPos === null) {
+        // Fallback: approximate by block index ratio
+        const ratio = Math.min(1, (targetLine - 1) / Math.max(1, mdLines.length));
+        const maxPos = Math.max(1, editor.state.doc.content.size - 1);
+        matchedPos = Math.min(maxPos, Math.max(1, Math.floor(ratio * maxPos)));
+      }
+
+      try {
+        const tr = editor.state.tr.setSelection(
+          TextSelection.near(editor.state.doc.resolve(matchedPos))
+        );
+        editor.view.dispatch(tr);
+        editor.view.focus();
+        const domInfo = editor.view.domAtPos(editor.state.selection.from);
+        const el =
+          domInfo.node instanceof HTMLElement ? domInfo.node : domInfo.node?.parentElement;
+        el?.scrollIntoView({ block: "center", behavior: "smooth" });
+      } catch (_) {
+        editor.commands.focus();
+      }
     },
   };
 }

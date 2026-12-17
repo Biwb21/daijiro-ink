@@ -1416,7 +1416,7 @@ body.typing-zen .editor-toolbar:hover,
   opacity: 0.5;
 }
 
-/* ---------- CodeMirror 6 Editor Pane ---------- */
+/* ---------- TipTap Core Block Editor Pane ---------- */
 .editor-pane {
   min-height: 0;
   display: flex;
@@ -1429,22 +1429,12 @@ body.typing-zen .editor-toolbar:hover,
   min-height: 0;
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 
-.editor-host .cm-editor {
+.tiptap-scroller {
   flex: 1;
   min-height: 0;
-  height: 100%;
-  background: transparent;
-  color: var(--cream);
-  outline: none;
-}
-
-.editor-host .cm-editor.cm-focused {
-  outline: none;
-}
-
-.editor-host .cm-scroller {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 10px clamp(20px, 4.5vw, 48px) 58vh clamp(20px, 4.5vw, 48px);
@@ -1455,84 +1445,69 @@ body.typing-zen .editor-toolbar:hover,
   cursor: text;
 }
 
-.editor-host .cm-content {
+.tiptap-mount {
   width: 100%;
   max-width: var(--measure);
   margin: 0 auto;
   min-height: 70vh;
-  padding: 0;
-  caret-color: transparent;
+}
+
+.daijiro-prosemirror {
+  width: 100%;
+  min-height: 70vh;
+  color: var(--cream);
+  caret-color: var(--cream-bright);
+  outline: none;
   user-select: text;
   tab-size: 2;
 }
 
-.editor-host .cm-line {
-  padding: 0;
-  color: var(--cream);
-  transition: color 180ms ease;
+.daijiro-prosemirror.enter-pulse {
+  caret-color: var(--cream-bright);
 }
 
-.editor-host .cm-activeLine {
-  background: transparent;
+.daijiro-prosemirror ::selection {
+  background: var(--selection-bg);
 }
 
-.editor-host .cm-selectionBackground,
-.editor-host .cm-editor.cm-focused .cm-selectionBackground {
-  background: var(--selection-bg) !important;
+.daijiro-prosemirror > * {
+  margin: 0.36em 0;
+  transition: opacity 180ms ease, color 180ms ease;
 }
 
-.editor-host .cm-placeholder {
+.daijiro-prosemirror > *:first-child {
+  margin-top: 0;
+}
+
+/* Placeholder on empty document */
+.daijiro-prosemirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
   color: var(--muted);
-  opacity: 0.85;
-}
-
-/* Smooth Gliding Caret via CodeMirror drawSelection() */
-.editor-host .cm-cursorLayer {
-  animation: none !important;
+  opacity: 0.72;
   pointer-events: none;
+  height: 0;
 }
 
-.editor-host .cm-cursor-primary {
-  border-left: 2.5px solid var(--cream-bright) !important;
-  border-radius: 2px;
-  box-shadow: 0 0 7px var(--caret-glow);
-  transform: scaleY(0.92);
-  transform-origin: center;
-  will-change: left, top, opacity;
-  transition:
-    left 68ms cubic-bezier(0.22, 1, 0.36, 1),
-    top 68ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 100ms ease,
-    opacity 150ms ease,
-    box-shadow 180ms ease;
-  animation: caret-breathe 1.08s ease-in-out infinite;
+/* Focus Mode block dimming */
+body.focus-mode-on .daijiro-prosemirror > * {
+  opacity: 0.28;
 }
 
-.editor-host .cm-editor.cm-typing .cm-cursor-primary {
-  animation: none;
+body.focus-mode-on .daijiro-prosemirror > .is-active-block {
   opacity: 1;
-}
-
-.editor-host .cm-editor.enter-pulse .cm-cursor-primary {
-  box-shadow: 0 0 12px var(--caret-glow);
-  border-left-width: 3.5px !important;
-}
-
-@keyframes caret-breathe {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.22; }
-}
-
-/* Focus Mode line dimming inside CodeMirror */
-body.focus-mode-on .editor-host .cm-line {
-  color: var(--dimmed);
-}
-
-body.focus-mode-on .editor-host .cm-line.cm-activeLine {
   color: var(--cream-bright);
 }
 
-/* Raw code toggle label */
+body.focus-mode-on .daijiro-prosemirror > .is-active-block:hover {
+  opacity: 1;
+}
+
+body.focus-mode-on .daijiro-prosemirror > *:not(.is-active-block):hover {
+  opacity: 0.65;
+}
+
+/* Raw code toggle label & textarea */
 .raw-code-badge {
   font-family: var(--font-mono-body);
   font-size: 11px;
@@ -1540,54 +1515,78 @@ body.focus-mode-on .editor-host .cm-line.cm-activeLine {
   letter-spacing: -0.04em;
 }
 
-/* ---------- Obsidian-style Live Preview Decorations ---------- */
-.editor-host .cm-lp-heading {
+.raw-md-textarea {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: calc(var(--measure) + 96px);
+  margin: 0 auto;
+  padding: 10px clamp(20px, 4.5vw, 48px) 40vh clamp(20px, 4.5vw, 48px);
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--cream);
+  caret-color: var(--cream-bright);
+  font-family: var(--font-mono-body);
+  font-size: calc(var(--editor-size) * var(--editor-scale) * 0.9);
+  line-height: 1.65;
+  tab-size: 2;
+}
+
+/* ---------- TipTap Rich Block Typography ---------- */
+.daijiro-prosemirror h1,
+.daijiro-prosemirror h2,
+.daijiro-prosemirror h3,
+.daijiro-prosemirror h4,
+.daijiro-prosemirror h5,
+.daijiro-prosemirror h6 {
   font-family: var(--font-ui);
   font-weight: 700;
   color: var(--cream-bright);
   letter-spacing: -0.02em;
-  line-height: 1.35;
+  line-height: 1.32;
+  margin-top: 0.85em;
+  margin-bottom: 0.28em;
 }
 
-.editor-host .cm-lp-h1 {
+.daijiro-prosemirror h1 {
   font-size: 1.58em;
-  padding-top: 0.25em;
-  padding-bottom: 0.25em;
+  padding-bottom: 0.22em;
   border-bottom: 1px solid var(--border-subtle);
-  margin-bottom: 0.2em;
 }
 
-.editor-host .cm-lp-h2 {
+.daijiro-prosemirror h2 {
   font-size: 1.32em;
-  padding-top: 0.2em;
 }
 
-.editor-host .cm-lp-h3 {
+.daijiro-prosemirror h3 {
   font-size: 1.15em;
+  font-weight: 600;
 }
 
-.editor-host .cm-lp-h4,
-.editor-host .cm-lp-h5,
-.editor-host .cm-lp-h6 {
+.daijiro-prosemirror h4,
+.daijiro-prosemirror h5,
+.daijiro-prosemirror h6 {
   font-size: 1.04em;
   color: var(--cream-soft);
 }
 
-.editor-host .cm-lp-strong {
+.daijiro-prosemirror strong {
   font-weight: 700;
   color: var(--cream-bright);
 }
 
-.editor-host .cm-lp-em {
+.daijiro-prosemirror em {
   font-style: italic;
 }
 
-.editor-host .cm-lp-strike {
+.daijiro-prosemirror s {
   text-decoration: line-through;
   color: var(--muted);
 }
 
-.editor-host .cm-lp-code {
+.daijiro-prosemirror code {
   font-family: var(--font-mono-body);
   font-size: 0.84em;
   background: var(--bg-elevated);
@@ -1597,78 +1596,125 @@ body.focus-mode-on .editor-host .cm-line.cm-activeLine {
   color: var(--cream-bright);
 }
 
-.editor-host .cm-lp-codeblock {
+.daijiro-prosemirror pre {
   font-family: var(--font-mono-body);
   font-size: 0.86em;
+  line-height: 1.55;
   background: var(--bg-surface);
   color: var(--cream-soft);
-  padding: 0 12px !important;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
   border-left: 2px solid var(--border-medium);
+  overflow-x: auto;
 }
 
-.editor-host .cm-lp-quote {
+.daijiro-prosemirror pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+.daijiro-prosemirror blockquote {
   border-left: 3px solid var(--border-cream);
-  padding-left: 14px !important;
+  padding-left: 14px;
+  margin-left: 0;
   color: var(--cream-soft);
   font-style: italic;
 }
 
-.editor-host .cm-lp-bullet {
-  display: inline-block;
-  width: 0.9em;
-  color: var(--muted);
-  font-weight: 700;
+.daijiro-prosemirror ul,
+.daijiro-prosemirror ol {
+  padding-left: 1.45em;
+  margin: 0.4em 0;
+}
+
+.daijiro-prosemirror li {
+  margin: 0.18em 0;
+}
+
+.daijiro-prosemirror li > p {
+  margin: 0;
+}
+
+/* Task Lists (TipTap TaskList / TaskItem) */
+.daijiro-prosemirror ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+  margin: 0.45em 0;
+}
+
+.daijiro-prosemirror ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0.25em 0;
+}
+
+.daijiro-prosemirror ul[data-type="taskList"] li > label {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding-top: 0.22em;
   user-select: none;
 }
 
-.editor-host .cm-lp-checkbox {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.daijiro-prosemirror ul[data-type="taskList"] li > label input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
   width: 16px;
   height: 16px;
-  margin-right: 4px;
-  vertical-align: -2px;
+  margin: 0;
   border: 1.5px solid var(--cream-soft);
   border-radius: 4px;
   background: transparent;
-  color: var(--bg-deep);
-  font-size: 11px;
-  font-weight: 700;
   cursor: pointer;
+  position: relative;
   transition: background 120ms ease, border-color 120ms ease;
 }
 
-.editor-host .cm-lp-checkbox:hover {
+.daijiro-prosemirror ul[data-type="taskList"] li > label input[type="checkbox"]:hover {
   border-color: var(--cream-bright);
 }
 
-.editor-host .cm-lp-checkbox.checked {
+.daijiro-prosemirror ul[data-type="taskList"] li > label input[type="checkbox"]:checked {
   background: var(--cream);
   border-color: var(--cream);
 }
 
-.editor-host .cm-lp-task-done {
+.daijiro-prosemirror ul[data-type="taskList"] li > label input[type="checkbox"]:checked::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--bg-deep);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.daijiro-prosemirror ul[data-type="taskList"] li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.daijiro-prosemirror ul[data-type="taskList"] li[data-checked="true"] > div {
   color: var(--muted);
   text-decoration: line-through;
 }
 
-.editor-host .cm-lp-hr-wrap {
-  display: inline-flex;
-  align-items: center;
-  width: 100%;
-  height: 1.2em;
-  vertical-align: middle;
-}
-
-.editor-host .cm-lp-hr {
-  display: block;
-  width: 100%;
+.daijiro-prosemirror hr {
+  border: 0;
   height: 1px;
   background: var(--border-medium);
+  margin: 18px 0;
 }
 
-.editor-host .cm-lp-wikilink {
+.daijiro-wikilink {
   display: inline;
   font-family: inherit;
   font-size: inherit;
@@ -1682,121 +1728,161 @@ body.focus-mode-on .editor-host .cm-line.cm-activeLine {
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.editor-host .cm-lp-wikilink:hover {
+.daijiro-wikilink:hover {
   background: var(--cream);
   color: var(--bg-deep);
   border-color: var(--cream);
 }
 
-.editor-host .cm-lp-link {
+.daijiro-prosemirror a:not(.daijiro-link-inline) {
   color: var(--accent-text);
   text-decoration: underline;
   text-decoration-color: var(--accent-border);
   text-underline-offset: 3px;
 }
 
-.editor-host .cm-lp-image-wrap {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  margin: 8px 0;
-  max-width: 100%;
-}
-
-.editor-host .cm-lp-image-wrap.broken {
-  font-family: var(--font-mono-body);
-  font-size: 12.5px;
-  color: var(--muted);
-  background: var(--bg-surface);
-  border: 1px dashed var(--border-medium);
-  border-radius: 8px;
-  padding: 8px 12px;
-}
-
-.editor-host .cm-lp-image {
+.daijiro-prosemirror img {
   max-width: 100%;
   max-height: 440px;
   border-radius: 9px;
   border: 1px solid var(--border-subtle);
   display: block;
+  margin: 10px 0;
 }
 
-.editor-host .cm-lp-image-cap {
-  font-family: var(--font-ui);
-  font-size: 12px;
-  color: var(--muted);
+.daijiro-prosemirror img.ProseMirror-selectednode {
+  outline: 2px solid var(--cream);
+  outline-offset: 2px;
 }
 
-.editor-host .cm-lp-table-wrap {
-  margin: 12px 0;
-  overflow-x: auto;
-  border-radius: 9px;
-  border: 1px solid var(--border-subtle);
-  cursor: pointer;
-}
-
-.editor-host .cm-lp-table {
+/* Tables */
+.daijiro-prosemirror table {
   width: 100%;
   border-collapse: collapse;
+  margin: 12px 0;
   font-size: 0.9em;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  overflow: hidden;
 }
 
-.editor-host .cm-lp-table th,
-.editor-host .cm-lp-table td {
-  border-bottom: 1px solid var(--border-subtle);
-  border-right: 1px solid var(--border-subtle);
+.daijiro-prosemirror th,
+.daijiro-prosemirror td {
+  border: 1px solid var(--border-subtle);
   padding: 8px 12px;
   text-align: left;
+  vertical-align: top;
+  min-width: 80px;
 }
 
-.editor-host .cm-lp-table th:last-child,
-.editor-host .cm-lp-table td:last-child {
-  border-right: 0;
-}
-
-.editor-host .cm-lp-table tr:last-child td {
-  border-bottom: 0;
-}
-
-.editor-host .cm-lp-table th {
+.daijiro-prosemirror th {
   background: var(--bg-elevated);
   font-family: var(--font-ui);
   font-weight: 600;
   color: var(--cream-bright);
 }
 
-/* CodeMirror [[ Autocomplete Popover */
-.cm-tooltip.cm-tooltip-autocomplete {
-  background: var(--bg-card) !important;
-  border: 1px solid var(--border-medium) !important;
-  border-radius: 10px !important;
-  padding: 4px !important;
-  box-shadow: var(--shadow-popover) !important;
-  font-family: var(--font-ui) !important;
-  font-size: 13px !important;
-  z-index: 70 !important;
+.daijiro-prosemirror td > p,
+.daijiro-prosemirror th > p {
+  margin: 0;
 }
 
-.cm-tooltip-autocomplete ul li {
-  border-radius: 6px !important;
-  padding: 6px 10px !important;
-  color: var(--cream) !important;
+.daijiro-prosemirror .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--selection-bg);
+  pointer-events: none;
+}
+
+.daijiro-prosemirror td,
+.daijiro-prosemirror th {
+  position: relative;
+}
+
+/* Floating "/" Slash & "[[" Wikilink Menu (no backdrop-filter blur) */
+.daijiro-slash-menu {
+  position: fixed;
+  z-index: 85;
+  min-width: 240px;
+  max-width: 310px;
+  max-height: 290px;
+  overflow-y: auto;
+  background: #1b1b1e;
+  border: 1px solid rgba(230, 223, 209, 0.36);
+  border-radius: 10px;
+  padding: 5px;
+  box-shadow: var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.daijiro-slash-menu.hidden {
+  display: none !important;
+}
+
+.daijiro-slash-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--cream);
+  border-radius: 7px;
+  padding: 6px 8px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-ui);
 }
 
-.cm-tooltip-autocomplete ul li[aria-selected] {
-  background: var(--cream) !important;
-  color: var(--bg-deep) !important;
+.daijiro-slash-item:hover,
+.daijiro-slash-item.active {
+  background: var(--cream);
+  color: var(--bg-deep);
 }
 
-.cm-tooltip-autocomplete .cm-completionDetail {
+.daijiro-slash-ico {
+  width: 26px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid var(--border-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-pixel-accent);
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.daijiro-slash-item.active .daijiro-slash-ico,
+.daijiro-slash-item:hover .daijiro-slash-ico {
+  border-color: rgba(20, 20, 22, 0.35);
+}
+
+.daijiro-slash-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.daijiro-slash-label {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.daijiro-slash-detail {
   font-size: 11px;
   opacity: 0.72;
-  font-style: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---------- Graph View Overlay ---------- */
@@ -2440,7 +2526,7 @@ body.focus-mode-on .note-title-wrap {
   padding-top: 10vh;
 }
 
-body.focus-mode-on .editor-host .cm-scroller {
+body.focus-mode-on .tiptap-scroller {
   padding-top: 10px;
 }
 
@@ -2676,32 +2762,35 @@ body.focus-mode-on .statusbar .daijiro-btn {
   cursor: pointer;
 }
 
-/* ---------- Notion-style Link Bookmark Cards (Live Preview) ---------- */
-.editor-host .cm-lp-link-card {
+/* ---------- Notion-style Link Bookmark Cards ---------- */
+.daijiro-link-card-wrap {
+  margin: 8px 0;
+  user-select: none;
+}
+
+.daijiro-link-card {
   position: relative;
   display: flex;
   align-items: stretch;
   justify-content: space-between;
   width: 100%;
-  margin: 7px 0;
   min-height: 84px;
   background: #1b1b1e;
   border: 1px solid #2c2c32;
   border-radius: 9px;
   overflow: hidden;
   cursor: pointer;
-  user-select: none;
   transition: border-color 160ms ease, background-color 160ms ease, opacity 180ms ease;
 }
 
-.editor-host .cm-lp-link-card:hover,
-.editor-host .cm-lp-link-card:focus-visible {
+.daijiro-link-card:hover,
+.daijiro-link-card:focus-visible {
   border-color: rgba(230, 223, 209, 0.42);
   background: #1f1f24;
   outline: none;
 }
 
-.editor-host .cm-lp-lc-body {
+.daijiro-lc-body {
   flex: 1;
   min-width: 0;
   padding: 11px 14px;
@@ -2711,7 +2800,7 @@ body.focus-mode-on .statusbar .daijiro-btn {
   gap: 5px;
 }
 
-.editor-host .cm-lp-lc-title {
+.daijiro-lc-title {
   font-family: var(--font-ui);
   font-size: 14px;
   font-weight: 600;
@@ -2722,7 +2811,7 @@ body.focus-mode-on .statusbar .daijiro-btn {
   text-overflow: ellipsis;
 }
 
-.editor-host .cm-lp-lc-desc {
+.daijiro-lc-desc {
   font-family: var(--font-ui);
   font-size: 12.5px;
   line-height: 1.42;
@@ -2733,7 +2822,7 @@ body.focus-mode-on .statusbar .daijiro-btn {
   overflow: hidden;
 }
 
-.editor-host .cm-lp-lc-domain {
+.daijiro-lc-domain {
   font-family: var(--font-mono-body);
   font-size: 11px;
   line-height: 1.2;
@@ -2744,7 +2833,7 @@ body.focus-mode-on .statusbar .daijiro-btn {
   margin-top: 2px;
 }
 
-.editor-host .cm-lp-lc-thumb-wrap {
+.daijiro-lc-thumb-wrap {
   width: 140px;
   min-height: 84px;
   flex-shrink: 0;
@@ -2755,37 +2844,39 @@ body.focus-mode-on .statusbar .daijiro-btn {
   align-items: stretch;
 }
 
-.editor-host .cm-lp-lc-thumb {
+.daijiro-lc-thumb {
   width: 140px;
   height: 100%;
   min-height: 84px;
   max-height: 116px;
   object-fit: cover;
   display: block;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
   filter: saturate(0.32) contrast(0.96);
   transition: filter 180ms ease;
 }
 
-.editor-host .cm-lp-link-card:hover .cm-lp-lc-thumb {
+.daijiro-link-card:hover .daijiro-lc-thumb {
   filter: saturate(1) contrast(1);
 }
 
-.editor-host .cm-lp-link-card.is-video .cm-lp-lc-thumb-wrap,
-.editor-host .cm-lp-link-card.is-video .cm-lp-lc-thumb {
+.daijiro-link-card.is-video .daijiro-lc-thumb-wrap,
+.daijiro-link-card.is-video .daijiro-lc-thumb {
   width: 156px;
   min-height: 88px;
 }
 
-.editor-host .cm-lp-link-card.is-video .cm-lp-lc-thumb {
+.daijiro-link-card.is-video .daijiro-lc-thumb {
   filter: saturate(0.88) contrast(1);
 }
 
-.editor-host .cm-lp-link-card.is-video:hover .cm-lp-lc-thumb {
+.daijiro-link-card.is-video:hover .daijiro-lc-thumb {
   filter: saturate(1.04) contrast(1.02);
 }
 
-/* Discrete Hover Action Bar (Card / Player / Link / Edit) */
-.editor-host .cm-lp-lc-actions {
+.daijiro-lc-actions {
   position: absolute;
   top: 7px;
   right: 7px;
@@ -2803,17 +2894,15 @@ body.focus-mode-on .statusbar .daijiro-btn {
   transition: opacity 140ms ease;
 }
 
-.editor-host .cm-lp-link-card:hover .cm-lp-lc-actions,
-.editor-host .cm-lp-link-card:focus-within .cm-lp-lc-actions,
-.editor-host .cm-lp-video-card:hover .cm-lp-lc-actions,
-.editor-host .cm-lp-video-card:focus-within .cm-lp-lc-actions,
-.editor-host .cm-lp-link-inline-wrap:hover .cm-lp-lc-actions,
-.editor-host .cm-lp-link-inline-wrap:focus-within .cm-lp-lc-actions {
+.daijiro-link-card:hover .daijiro-lc-actions,
+.daijiro-link-card:focus-within .daijiro-lc-actions,
+.daijiro-link-inline-wrap:hover .daijiro-lc-actions,
+.daijiro-link-inline-wrap:focus-within .daijiro-lc-actions {
   opacity: 1;
   pointer-events: auto;
 }
 
-.editor-host .cm-lp-lc-actions.is-inline {
+.daijiro-lc-actions.is-inline {
   position: relative;
   top: auto;
   right: auto;
@@ -2823,7 +2912,7 @@ body.focus-mode-on .statusbar .daijiro-btn {
   box-shadow: none;
 }
 
-.editor-host .cm-lp-lc-act-btn {
+.daijiro-lc-act-btn {
   height: 21px;
   padding: 0 7px;
   border-radius: 4px;
@@ -2840,18 +2929,18 @@ body.focus-mode-on .statusbar .daijiro-btn {
   transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
 }
 
-.editor-host .cm-lp-lc-act-btn:hover {
+.daijiro-lc-act-btn:hover {
   background: rgba(230, 223, 209, 0.14);
   color: #f7f2e8;
 }
 
-.editor-host .cm-lp-lc-act-btn.active {
+.daijiro-lc-act-btn.active {
   background: #eae3d5;
   color: #151518;
   font-weight: 600;
 }
 
-.editor-host .cm-lp-lc-act-edit {
+.daijiro-lc-act-edit {
   font-family: var(--font-ui);
   font-size: 11px;
   padding: 0 6px;
@@ -2859,178 +2948,79 @@ body.focus-mode-on .statusbar .daijiro-btn {
   border-radius: 0 4px 4px 0;
 }
 
-/* Inline Link Mode */
-.editor-host .cm-lp-link-inline-wrap {
+.daijiro-link-inline-wrap {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   max-width: 100%;
 }
 
-.editor-host .cm-lp-link-inline {
+.daijiro-link-inline {
   word-break: break-word;
 }
 
-/* Shared Edit Button for Columns & Callouts */
-.editor-host .cm-lp-block-edit {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  z-index: 4;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  border: 1px solid rgba(230, 223, 209, 0.34);
-  background: #151518;
-  color: #c8c0b1;
-  font-size: 11px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 140ms ease, background 120ms ease, color 120ms ease;
+.daijiro-lc-skel {
+  background: rgba(230, 223, 209, 0.08);
+  border-radius: 4px;
+  animation: lc-pulse 1.35s ease-in-out infinite;
 }
 
-.editor-host .cm-lp-columns-wrap:hover .cm-lp-block-edit,
-.editor-host .cm-lp-columns-wrap:focus-within .cm-lp-block-edit,
-.editor-host .cm-lp-callout:hover .cm-lp-block-edit,
-.editor-host .cm-lp-callout:focus-within .cm-lp-block-edit {
-  opacity: 1;
-  pointer-events: auto;
+.daijiro-lc-skel-title {
+  height: 14px;
+  width: 58%;
 }
 
-.editor-host .cm-lp-block-edit:hover {
-  background: #eae3d5;
-  color: #151518;
+.daijiro-lc-skel-desc {
+  height: 11px;
+  width: 82%;
 }
 
-/* Notion-style Multi-Column Grid (:::columns) */
-.editor-host .cm-lp-columns-wrap {
-  position: relative;
-  margin: 12px 0;
+@keyframes lc-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
 }
 
-.editor-host .cm-lp-columns-grid {
+/* ---------- Dynamic Notion-style Multi-Column Grid ---------- */
+.daijiro-columns {
   display: grid;
-  grid-template-columns: repeat(var(--col-count, 2), minmax(0, 1fr));
-  gap: 12px;
-  align-items: stretch;
+  grid-template-columns: repeat(var(--daijiro-cols, 2), minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+  margin: 12px 0;
+  background: transparent;
 }
 
-.editor-host .cm-lp-column-card {
-  background: #1b1b1e;
-  border: 1px solid #2c2c32;
-  border-radius: 9px;
-  padding: 13px 15px;
+.daijiro-column {
   min-width: 0;
-  cursor: text;
-  transition: border-color 150ms ease, background-color 150ms ease, opacity 180ms ease;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 6px;
+  transition: border-color 150ms ease;
 }
 
-.editor-host .cm-lp-column-card:hover {
-  border-color: rgba(230, 223, 209, 0.38);
-  background: #1e1e23;
+.daijiro-columns:hover .daijiro-column,
+.daijiro-column:focus-within {
+  border-color: rgba(230, 223, 209, 0.16);
 }
 
-.editor-host .cm-lp-column-card > *:first-child {
+.daijiro-column > *:first-child {
   margin-top: 0;
 }
 
-.editor-host .cm-lp-column-card > *:last-child {
+.daijiro-column > *:last-child {
   margin-bottom: 0;
 }
 
-.editor-host .cm-lp-column-card h1,
-.editor-host .cm-lp-column-card h2,
-.editor-host .cm-lp-column-card h3,
-.editor-host .cm-lp-column-card h4 {
-  font-family: var(--font-ui);
-  color: var(--cream-bright);
-  line-height: 1.3;
-  margin: 0.45em 0 0.35em;
-}
-
-.editor-host .cm-lp-column-card h3 {
-  font-size: 1.08em;
-}
-
-.editor-host .cm-lp-column-card p {
-  margin: 0.45em 0;
-  line-height: 1.6;
-}
-
-.editor-host .cm-lp-column-card ul,
-.editor-host .cm-lp-column-card ol {
-  margin: 0.4em 0;
-  padding-left: 1.25em;
-}
-
-.editor-host .cm-lp-column-card li {
-  margin: 0.2em 0;
-}
-
-.editor-host .cm-lp-column-card code {
-  font-family: var(--font-mono-body);
-  font-size: 0.85em;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 4px;
-  padding: 1px 4px;
-}
-
-.editor-host .cm-lp-column-card .task-box {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
-  margin-right: 6px;
-  vertical-align: -2px;
-  border: 1.5px solid var(--cream-soft);
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.editor-host .cm-lp-column-card .task-box.checked {
-  background: var(--cream);
-  border-color: var(--cream);
-  color: var(--bg-deep);
-}
-
-.editor-host .cm-lp-column-card .wikilink {
-  color: var(--cream-bright);
-  background: var(--bg-active-soft);
-  border: 1px solid var(--border-medium);
-  border-radius: 5px;
-  padding: 0 5px;
-  text-decoration: none;
-}
-
-.editor-host .cm-lp-column-card a:not(.wikilink) {
-  color: var(--accent-text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.editor-host .cm-lp-column-empty {
-  color: var(--muted);
-  font-style: italic;
-  font-size: 0.9em;
-}
-
 @media (max-width: 720px) {
-  .editor-host .cm-lp-columns-grid {
+  .daijiro-columns {
     grid-template-columns: 1fr;
+    gap: 12px;
   }
 }
 
-/* Callout / Highlight Blocks (> [!tipo]) */
-.editor-host .cm-lp-callout {
+/* ---------- Callout / Highlight Blocks (> [!tipo]) ---------- */
+.daijiro-callout {
   position: relative;
   margin: 12px 0;
   padding: 12px 15px;
@@ -3038,24 +3028,23 @@ body.focus-mode-on .statusbar .daijiro-btn {
   border: 1px solid #2c2c32;
   border-left: 3px solid var(--cream);
   border-radius: 9px;
-  cursor: text;
   transition: border-color 150ms ease, background-color 150ms ease, opacity 180ms ease;
 }
 
-.editor-host .cm-lp-callout:hover {
+.daijiro-callout:hover {
   border-color: rgba(230, 223, 209, 0.38);
   border-left-color: var(--cream-bright);
 }
 
-.editor-host .cm-lp-callout.is-warning {
+.daijiro-callout.is-warning {
   border-left-color: var(--warm-dot);
 }
 
-.editor-host .cm-lp-callout.is-tip {
+.daijiro-callout.is-tip {
   border-left-color: var(--cream-bright);
 }
 
-.editor-host .cm-lp-callout-head {
+.daijiro-callout-head {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -3064,137 +3053,183 @@ body.focus-mode-on .statusbar .daijiro-btn {
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--cream-bright);
+  user-select: none;
 }
 
-.editor-host .cm-lp-callout-ico {
+.daijiro-callout-ico {
   font-size: 12px;
   opacity: 0.9;
 }
 
-.editor-host .cm-lp-callout-body {
+.daijiro-callout-body {
   margin-top: 6px;
   font-size: 0.96em;
   color: var(--cream);
 }
 
-.editor-host .cm-lp-callout-body > *:first-child {
+.daijiro-callout-body > *:first-child {
   margin-top: 0;
 }
 
-.editor-host .cm-lp-callout-body > *:last-child {
+.daijiro-callout-body > *:last-child {
   margin-bottom: 0;
 }
 
-.editor-host .cm-lp-callout-body p {
-  margin: 0.35em 0;
-  line-height: 1.6;
-}
-
-.editor-host .cm-lp-callout-body .task-box {
+/* ---------- Notion-style Block Drag Handle (⋮⋮) & Drop Indicators ---------- */
+.block-drag-handle {
+  position: fixed;
+  z-index: 65;
+  width: 20px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 15px;
-  height: 15px;
-  margin-right: 6px;
-  vertical-align: -2px;
-  border: 1.5px solid var(--cream-soft);
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 700;
+  cursor: grab;
+  opacity: 0.68;
+  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.block-drag-handle:hover {
+  opacity: 1;
+  background: var(--bg-hover);
+  color: var(--cream-bright);
+}
+
+.block-drag-handle.hidden {
+  display: none !important;
+}
+
+body.is-block-dragging {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+.block-drop-indicator {
+  position: fixed;
+  z-index: 88;
+  pointer-events: none;
+  background: var(--cream-bright);
+  border-radius: 99px;
+  box-shadow: 0 0 8px var(--caret-glow);
+}
+
+.block-drop-indicator.hidden {
+  display: none !important;
+}
+
+.block-drag-ghost {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: #1b1b1e;
+  border: 1px solid rgba(230, 223, 209, 0.42);
+  color: var(--cream-bright);
+  font-family: var(--font-pixel-accent);
+  font-size: 12px;
+  box-shadow: var(--shadow-popover);
+}
+
+.block-drag-ghost.hidden {
+  display: none !important;
+}
+
+.block-action-menu {
+  position: fixed;
+  z-index: 89;
+  min-width: 158px;
+  background: #1b1b1e;
+  border: 1px solid rgba(230, 223, 209, 0.42);
+  border-radius: 9px;
+  padding: 4px;
+  box-shadow: var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.block-action-menu.hidden {
+  display: none !important;
+}
+
+.block-action-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--cream);
+  border-radius: 6px;
+  padding: 7px 10px;
+  text-align: left;
+  font-family: var(--font-pixel-accent);
+  font-size: 12.5px;
   cursor: pointer;
 }
 
-.editor-host .cm-lp-callout-body .task-box.checked {
+.block-action-item:hover {
   background: var(--cream);
-  border-color: var(--cream);
   color: var(--bg-deep);
 }
 
-/* Discrete loading skeleton */
-.editor-host .cm-lp-lc-skel {
-  background: rgba(230, 223, 209, 0.08);
-  border-radius: 4px;
-  animation: lc-pulse 1.35s ease-in-out infinite;
+.block-action-item.danger {
+  color: #f39b8e;
 }
 
-.editor-host .cm-lp-lc-skel-title {
-  height: 14px;
-  width: 58%;
+.block-action-item.danger:hover {
+  background: #472420;
+  color: #ffdcd6;
 }
 
-.editor-host .cm-lp-lc-skel-desc {
-  height: 11px;
-  width: 82%;
-}
-
-.editor-host .cm-lp-lc-skel-thumb {
-  width: 140px;
-  height: 84px;
-  border-radius: 0;
-}
-
-@keyframes lc-pulse {
-  0%, 100% { opacity: 0.45; }
-  50% { opacity: 0.9; }
-}
-
-/* Light theme adaptation */
-body.theme-paper .editor-host .cm-lp-link-card,
-body.theme-paper .editor-host .cm-lp-column-card,
-body.theme-paper .editor-host .cm-lp-callout {
+/* ---------- Light / Paper Theme Overrides for TipTap Components ---------- */
+body.theme-paper .daijiro-link-card,
+body.theme-paper .daijiro-callout {
   background: var(--bg-card);
   border-color: var(--border-medium);
 }
 
-body.theme-paper .editor-host .cm-lp-callout {
+body.theme-paper .daijiro-callout {
   border-left-color: var(--cream);
 }
 
-body.theme-paper .editor-host .cm-lp-link-card:hover,
-body.theme-paper .editor-host .cm-lp-link-card:focus-visible,
-body.theme-paper .editor-host .cm-lp-column-card:hover {
+body.theme-paper .daijiro-link-card:hover,
+body.theme-paper .daijiro-link-card:focus-visible {
   background: var(--bg-surface);
   border-color: var(--border-cream);
 }
 
-body.theme-paper .editor-host .cm-lp-lc-thumb-wrap {
+body.theme-paper .daijiro-columns:hover .daijiro-column,
+body.theme-paper .daijiro-column:focus-within {
+  border-color: var(--border-medium);
+}
+
+body.theme-paper .daijiro-lc-thumb-wrap {
   border-color: var(--border-subtle);
   background: var(--bg-elevated);
 }
 
-body.theme-paper .editor-host .cm-lp-lc-actions,
-body.theme-paper .editor-host .cm-lp-block-edit {
+body.theme-paper .daijiro-lc-actions,
+body.theme-paper .daijiro-slash-menu,
+body.theme-paper .block-action-menu,
+body.theme-paper .block-drag-ghost {
   background: var(--bg-deep);
   border-color: var(--border-medium);
   box-shadow: var(--shadow-popover);
 }
 
-body.theme-paper .editor-host .cm-lp-lc-act-btn {
+body.theme-paper .daijiro-lc-act-btn {
   color: var(--cream-soft);
 }
 
-body.theme-paper .editor-host .cm-lp-lc-act-btn:hover {
+body.theme-paper .daijiro-lc-act-btn:hover {
   background: var(--bg-hover);
   color: var(--cream-bright);
 }
 
-body.theme-paper .editor-host .cm-lp-lc-act-btn.active {
+body.theme-paper .daijiro-lc-act-btn.active {
   background: var(--cream);
   color: var(--bg-deep);
-}
-
-/* Focus Mode: dim inactive cards/columns/callouts alongside inactive paragraphs */
-body.focus-mode-on .editor-host .cm-line:not(.cm-activeLine) .cm-lp-link-card,
-body.focus-mode-on .editor-host .cm-line:not(.cm-activeLine) .cm-lp-link-inline-wrap,
-body.focus-mode-on .editor-host .cm-lp-columns-wrap,
-body.focus-mode-on .editor-host .cm-lp-callout {
-  opacity: 0.28;
-}
-
-body.focus-mode-on .editor-host .cm-line:not(.cm-activeLine) .cm-lp-link-card:hover,
-body.focus-mode-on .editor-host .cm-line:not(.cm-activeLine) .cm-lp-link-inline-wrap:hover,
-body.focus-mode-on .editor-host .cm-lp-columns-wrap:hover,
-body.focus-mode-on .editor-host .cm-lp-callout:hover {
-  opacity: 0.88;
 }

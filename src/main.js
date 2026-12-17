@@ -5,7 +5,6 @@ import { DaijiroMarkdown } from "./markdown.js";
 import { DaijiroGraph } from "./graph.js";
 import { DaijiroPomodoro } from "./pomodoro.js";
 import { createEditor } from "./editor.js";
-import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-preview.js";
 
 (() => {
   const isTauri = Boolean(window.__TAURI__ && window.__TAURI__.core);
@@ -241,6 +240,34 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
     });
   }
 
+  async function fetchLinkPreview(url) {
+    let domain = url;
+    try {
+      domain = new URL(url).hostname.replace(/^www\./, "") || url;
+    } catch (_) {}
+    if (!invoke) {
+      return { url, title: domain, description: "", image: null, domain, video_id: null };
+    }
+    try {
+      return await invoke("fetch_link_preview", { url });
+    } catch (_) {
+      return { url, title: domain, description: "", image: null, domain, video_id: null };
+    }
+  }
+
+  async function openExternalUrl(url) {
+    if (!url) return;
+    if (invoke) {
+      try {
+        await invoke("open_external_url", { url });
+      } catch (err) {
+        showToast(String(err));
+      }
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
   const cmEditor = createEditor(editorHost, {
     onDocChange(text) {
       state.dirty = true;
@@ -277,52 +304,28 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
       void pillHemingway.offsetWidth;
       pillHemingway.classList.add("nudge");
     },
-  });
-
-  async function fetchLinkPreview(url) {
-    let domain = url;
-    try {
-      domain = new URL(url).hostname.replace(/^www\./, "") || url;
-    } catch (_) {}
-    if (!invoke) {
-      return { url, title: domain, description: "", image: null, domain, video_id: null };
-    }
-    try {
-      return await invoke("fetch_link_preview", { url });
-    } catch (_) {
-      return { url, title: domain, description: "", image: null, domain, video_id: null };
-    }
-  }
-
-  async function openExternalUrl(url) {
-    if (!url) return;
-    if (invoke) {
-      try {
-        await invoke("open_external_url", { url });
-      } catch (err) {
-        showToast(String(err));
-      }
-      return;
-    }
-    window.open(url, "_blank", "noopener,noreferrer");
-  }
-
-  const livePreviewExt = createLivePreviewExtension({
-    onOpenWikilink: (target) => {
+    onOpenWikilink(target) {
       openOrCreateWikilink(target);
     },
-    onToggleTask: () => {
+    onToggleTask() {
       DaijiroSound.playPet();
     },
     resolveImageSrc,
     fetchLinkPreview,
     onOpenExternalUrl: openExternalUrl,
+    getVaultNoteCompletions,
+    onRequestImage() {
+      handleToolbarAction("image");
+    },
+    onRequestLinkUrl(defaultValue) {
+      return showInputDialog({
+        title: "Inserir link",
+        placeholder: "https://...",
+        defaultValue: defaultValue || "https://",
+        confirmLabel: "Aplicar",
+      });
+    },
   });
-
-  const wikilinkAcExt = createWikilinkAutocomplete(getVaultNoteCompletions, {
-    onInsertImage: () => handleToolbarAction("image"),
-  });
-  cmEditor.setAutocompleteExtension(wikilinkAcExt);
 
   // ---------- Selection Bubble Menu ----------
   function hideSelectionMenu() {
@@ -665,7 +668,7 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
       state.view_mode = "editor";
     }
 
-    cmEditor.setLivePreviewExtension(state.raw_markdown ? [] : livePreviewExt);
+    cmEditor.setRawMode(state.raw_markdown);
     if (btnRawMode) {
       btnRawMode.classList.toggle("active", state.raw_markdown);
       btnRawMode.title = state.raw_markdown
@@ -1851,6 +1854,11 @@ import { createLivePreviewExtension, createWikilinkAutocomplete } from "./live-p
         return;
       }
       closeAllMenus();
+      if (cmEditor.isOverlayMenuOpen()) {
+        cmEditor.closeOverlayMenus();
+        cmEditor.focus();
+        return;
+      }
       if (selectionMenu && !selectionMenu.classList.contains("hidden")) {
         hideSelectionMenu();
         cmEditor.focus();
