@@ -5,6 +5,7 @@ import { DaijiroMarkdown } from "./markdown.js";
 import { DaijiroGraph } from "./graph.js";
 import { DaijiroPomodoro } from "./pomodoro.js";
 import { createEditor } from "./editor.js";
+import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.js";
 
 (() => {
   const isTauri = Boolean(window.__TAURI__ && window.__TAURI__.core);
@@ -55,6 +56,12 @@ import { createEditor } from "./editor.js";
   // DOM Elements
   const editorHost = document.getElementById("editor-host");
   const noteTitleInput = document.getElementById("note-title-input");
+  const btnAddFirstProp = document.getElementById("btn-add-first-prop");
+  const notePropsPanel = document.getElementById("note-properties-panel");
+  const btnPropsToggle = document.getElementById("btn-props-toggle");
+  const propsCountBadge = document.getElementById("props-count-badge");
+  const propsListEl = document.getElementById("note-props-list");
+  const btnPropAdd = document.getElementById("btn-prop-add");
   const selectionMenu = document.getElementById("selection-menu");
   const selectionButtons = Array.from(document.querySelectorAll("#selection-menu .sel-btn"));
   const workspace = document.getElementById("workspace");
@@ -201,6 +208,8 @@ import { createEditor } from "./editor.js";
     sidebar_open: false,
     vault_tree: [],
     collapsed_dirs: new Set(),
+    frontmatter: [],
+    properties_collapsed: false,
   };
 
   let typingZenTimer = null;
@@ -315,7 +324,7 @@ import { createEditor } from "./editor.js";
       daijiroOnType();
       if (!state.path) {
         try {
-          localStorage.setItem(AUTOSAVE_KEY, text);
+          localStorage.setItem(AUTOSAVE_KEY, serializeFrontmatter(state.frontmatter, text));
         } catch (_) {}
       }
       scheduleAutoSave();
@@ -369,6 +378,35 @@ import { createEditor } from "./editor.js";
         confirmLabel: "Aplicar",
       });
     },
+    getVaultPath: () => state.vault_path,
+    listVaultFolders: (rootPath) =>
+      invoke ? invoke("list_vault_folders", { rootPath }) : Promise.resolve([]),
+    queryFolderDatabase: (folderPath) =>
+      invoke ? invoke("query_folder_database", { folderPath }) : Promise.resolve([]),
+    async updateNoteFrontmatter(filePath, key, value) {
+      if (!invoke) return;
+      await invoke("update_note_frontmatter", { filePath, key, value });
+      if (state.path === filePath) {
+        const cleanVal = value === null || value === undefined ? "" : String(value).trim();
+        const idx = state.frontmatter.findIndex((p) => p.key === key);
+        if (cleanVal) {
+          if (idx >= 0) state.frontmatter[idx].value = cleanVal;
+          else state.frontmatter.push({ key, value: cleanVal });
+        } else if (idx >= 0) {
+          state.frontmatter.splice(idx, 1);
+        }
+        renderPropertiesPanel();
+      }
+    },
+    createDatabaseNote: (folderPath, title, initialProps) =>
+      invoke
+        ? invoke("create_database_note", { folderPath, title, initialProps })
+        : Promise.resolve(null),
+    onOpenNotePath: (filePath) => openVaultNotePath(filePath),
+    showInputDialog,
+    showConfirmDialog,
+    onVaultChanged: () => refreshVault(),
+    onToast: showToast,
   });
 
   // ---------- Selection Bubble Menu ----------
@@ -1739,21 +1777,173 @@ import { createEditor } from "./editor.js";
     }, AUTO_SAVE_DELAY_MS);
   }
 
+  // ---------- Note Properties Panel (YAML Frontmatter) ----------
+  function getFullDocumentContent() {
+    return serializeFrontmatter(state.frontmatter, cmEditor.getValue());
+  }
+
+  function persistLocalDraftIfUnsaved() {
+    if (!state.path) {
+      try {
+        localStorage.setItem(AUTOSAVE_KEY, getFullDocumentContent());
+      } catch (_) {}
+    }
+  }
+
+  function renderPropertiesPanel() {
+    if (!notePropsPanel || !propsListEl) return;
+    const count = state.frontmatter.length;
+    notePropsPanel.classList.toggle("hidden", count === 0);
+    if (btnAddFirstProp) {
+      btnAddFirstProp.classList.toggle("hidden", count > 0);
+    }
+    if (propsCountBadge) {
+      propsCountBadge.textContent = String(count);
+    }
+    if (btnPropsToggle) {
+      const chev = btnPropsToggle.querySelector(".note-props-chevron");
+      if (chev) chev.textContent = state.properties_collapsed ? "▸" : "▾";
+      btnPropsToggle.setAttribute("aria-expanded", String(!state.properties_collapsed));
+    }
+    propsListEl.classList.toggle("hidden", state.properties_collapsed);
+    propsListEl.innerHTML = "";
+    if (!count || state.properties_collapsed) return;
+
+    state.frontmatter.forEach((entry, idx) => {
+      const row = document.createElement("div");
+      row.className = "note-prop-row";
+
+      const keyInp = document.createElement("input");
+      keyInp.type = "text";
+      keyInp.className = "note-prop-key";
+      keyInp.value = entry.key;
+      keyInp.placeholder = "chave";
+      keyInp.addEventListener("change", () => {
+        const cleanKey = keyInp.value.trim();
+        if (!cleanKey) {
+          keyInp.value = entry.key;
+          return;
+        }
+        state.frontmatter[idx].key = cleanKey;
+        state.dirty = true;
+        updateTitle();
+        persistLocalDraftIfUnsaved();
+        scheduleAutoSave();
+      });
+      row.appendChild(keyInp);
+
+      const rawVal = String(entry.value ?? "");
+      if (rawVal === "true" || rawVal === "false") {
+        const cbWrap = document.createElement("label");
+        cbWrap.className = "note-prop-check-wrap";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = rawVal === "true";
+        const cbLabel = document.createElement("span");
+        cbLabel.textContent = cb.checked ? "Sim" : "Não";
+        cb.addEventListener("change", () => {
+          state.frontmatter[idx].value = cb.checked ? "true" : "false";
+          cbLabel.textContent = cb.checked ? "Sim" : "Não";
+          state.dirty = true;
+          updateTitle();
+          persistLocalDraftIfUnsaved();
+          scheduleAutoSave();
+        });
+        cbWrap.appendChild(cb);
+        cbWrap.appendChild(cbLabel);
+        row.appendChild(cbWrap);
+      } else {
+        const valInp = document.createElement("input");
+        valInp.type = /^\d{4}-\d{2}-\d{2}$/.test(rawVal) ? "date" : "text";
+        valInp.className = "note-prop-val";
+        valInp.value = rawVal;
+        valInp.placeholder = "Valor…";
+        valInp.addEventListener("input", () => {
+          state.frontmatter[idx].value = valInp.value;
+          state.dirty = true;
+          updateTitle();
+          persistLocalDraftIfUnsaved();
+          scheduleAutoSave();
+        });
+        row.appendChild(valInp);
+      }
+
+      const rmBtn = document.createElement("button");
+      rmBtn.type = "button";
+      rmBtn.className = "note-prop-del";
+      rmBtn.textContent = "×";
+      rmBtn.title = `Remover "${entry.key}"`;
+      rmBtn.addEventListener("click", () => {
+        state.frontmatter.splice(idx, 1);
+        state.dirty = true;
+        updateTitle();
+        renderPropertiesPanel();
+        persistLocalDraftIfUnsaved();
+        scheduleAutoSave();
+      });
+      row.appendChild(rmBtn);
+
+      propsListEl.appendChild(row);
+    });
+  }
+
+  async function addNotePropertyPrompt() {
+    const key = await showInputDialog({
+      title: "Nova propriedade",
+      placeholder: "Nome (ex: status, data, feito)",
+      confirmLabel: "Adicionar",
+    });
+    if (!key || !key.trim()) return;
+    const cleanKey = key.trim();
+    const existing = state.frontmatter.find((p) => p.key.toLowerCase() === cleanKey.toLowerCase());
+    if (!existing) {
+      const defaultVal = cleanKey.toLowerCase() === "feito" ? "false" : "";
+      state.frontmatter.push({ key: cleanKey, value: defaultVal });
+    }
+    state.properties_collapsed = false;
+    state.dirty = true;
+    updateTitle();
+    renderPropertiesPanel();
+    persistLocalDraftIfUnsaved();
+    scheduleAutoSave();
+    requestAnimationFrame(() => {
+      const inputs = propsListEl?.querySelectorAll(".note-prop-val");
+      const last = inputs && inputs[inputs.length - 1];
+      last?.focus();
+    });
+  }
+
+  if (btnPropsToggle) {
+    btnPropsToggle.addEventListener("click", () => {
+      state.properties_collapsed = !state.properties_collapsed;
+      renderPropertiesPanel();
+    });
+  }
+  if (btnPropAdd) {
+    btnPropAdd.addEventListener("click", addNotePropertyPrompt);
+  }
+  if (btnAddFirstProp) {
+    btnAddFirstProp.addEventListener("click", addNotePropertyPrompt);
+  }
+
   function setDocument(content, name, path, dirty = false, moveCursorEnd = false) {
     clearTimeout(autoSaveTimer);
+    const parsed = parseFrontmatter(content);
     state.name = name || "Sem título.md";
     state.path = path || null;
     state.dirty = dirty;
+    state.frontmatter = parsed.entries;
     if (state.path) {
       clearLocalDraft();
     }
     hideSelectionMenu();
-    cmEditor.setValue(content, moveCursorEnd);
+    cmEditor.setValue(parsed.body, moveCursorEnd);
     if (noteTitleInput) {
       noteTitleInput.value = stripNoteExtension(state.name);
     }
+    renderPropertiesPanel();
     updateTitle();
-    updateStats(content);
+    updateStats(parsed.body);
     persistPrefsNow();
   }
 
@@ -1820,7 +2010,7 @@ import { createEditor } from "./editor.js";
 
   async function saveDocument(forceAs = false, silent = false) {
     clearTimeout(autoSaveTimer);
-    const content = cmEditor.getValue();
+    const content = getFullDocumentContent();
     if (invoke) {
       try {
         const cmd = forceAs ? "save_markdown_as" : "save_markdown_file";
@@ -1861,7 +2051,7 @@ import { createEditor } from "./editor.js";
   async function exportHtml() {
     const base = state.name.replace(/\.(md|markdown|txt)$/i, "");
     const htmlName = `${base || "documento"}.html`;
-    const html = DaijiroMarkdown.buildStandaloneHtml(base || "Daijiro Ink", cmEditor.getValue());
+    const html = DaijiroMarkdown.buildStandaloneHtml(base || "Daijiro Ink", getFullDocumentContent());
 
     if (invoke) {
       try {
@@ -1883,7 +2073,7 @@ import { createEditor } from "./editor.js";
     if (invoke && state.dirty && state.path) {
       invoke("save_markdown_file", {
         path: state.path,
-        content: cmEditor.getValue(),
+        content: getFullDocumentContent(),
         suggestedName: state.name,
       }).catch(() => {});
     }
@@ -2446,6 +2636,9 @@ import { createEditor } from "./editor.js";
         break;
       case "table":
         cmEditor.insertTableTemplate();
+        break;
+      case "database":
+        cmEditor.insertFolderDatabase();
         break;
       case "wikilink":
         cmEditor.insertWikilinkTrigger();

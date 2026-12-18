@@ -91,6 +91,15 @@ struct VaultNode {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+struct DatabaseRow {
+    path: String,
+    name: String,
+    title: String,
+    properties: HashMap<String, String>,
+    modified_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct GraphNode {
     id: String,
     label: String,
@@ -1692,6 +1701,340 @@ fn open_external_url(url: String) -> Result<(), String> {
         .map_err(|e| format!("Não foi possível abrir o navegador: {e}"))
 }
 
+// =========================================================================
+// YAML Frontmatter Parser / Writer & Folder Database Commands
+// =========================================================================
+
+fn unquote_yaml_value(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
+        let inner = &trimmed[1..trimmed.len() - 1];
+        return inner
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+            .replace("\\n", "\n");
+    }
+    if trimmed.len() >= 2 && trimmed.starts_with('\'') && trimmed.ends_with('\'') {
+        let inner = &trimmed[1..trimmed.len() - 1];
+        return inner.replace("''", "'");
+    }
+    trimmed.to_string()
+}
+
+fn format_yaml_value(val: &str) -> String {
+    let trimmed = val.trim();
+    let needs_quotes = trimmed.is_empty()
+        || trimmed != val
+        || trimmed.contains(": ")
+        || trimmed.contains('#')
+        || trimmed.contains('\n')
+        || trimmed.starts_with('"')
+        || trimmed.starts_with('\'')
+        || trimmed.starts_with('[')
+        || trimmed.starts_with('{')
+        || trimmed.starts_with('-');
+    if !needs_quotes {
+        return trimmed.to_string();
+    }
+    let escaped = trimmed
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n");
+    format!("\"{escaped}\"")
+}
+
+/// Splits leading YAML frontmatter (`--- ... ---`) from the untouched Markdown body.
+fn split_frontmatter(raw: &str) -> (bool, Vec<(String, String)>, &str) {
+    let s = raw.strip_prefix('\u{feff}').unwrap_or(raw);
+    let first_nl = match s.find('\n') {
+        Some(idx) => idx,
+        None => return (false, Vec::new(), raw),
+    };
+    let first_line = s[..first_nl].trim_end_matches('\r');
+    if first_line != "---" {
+        return (false, Vec::new(), raw);
+    }
+
+    let mut pos = first_nl + 1;
+    let mut entries: Vec<(String, String)> = Vec::new();
+    while pos <= s.len() {
+        let rel_nl = s[pos..].find('\n');
+        let line_end = match rel_nl {
+            Some(off) => pos + off,
+            None => s.len(),
+        };
+        let line = s[pos..line_end].trim_end_matches('\r');
+        let next_pos = if rel_nl.is_some() { line_end + 1 } else { s.len() + 1 };
+
+        if line == "---" || line == "..." {
+            let body = if rel_nl.is_some() { &s[next_pos..] } else { "" };
+            return (true, entries, body);
+        }
+
+        let trimmed = line.trim();
+        if !trimmed.is_empty() && !trimmed.starts_with('#') {
+            if let Some(colon_idx) = line.find(':') {
+                let key = line[..colon_idx].trim().to_string();
+                let val_raw = &line[colon_idx + 1..];
+                if !key.is_empty() {
+                    entries.push((key, unquote_yaml_value(val_raw)));
+                }
+            }
+        }
+
+        pos = next_pos;
+    }
+
+    (false, Vec::new(), raw)
+}
+
+fn upsert_frontmatter_key_in_content(raw: &str, key: &str, value: Option<&str>) -> String {
+    let clean_key = key.trim();
+    if clean_key.is_empty() {
+        return raw.to_string();
+    }
+
+    let (had_fm, mut entries, body) = split_frontmatter(raw);
+    let next_val = value.map(|v| v.trim()).filter(|v| !v.is_empty());
+
+    let existing_idx = entries.iter().position(|(k, _)| k == clean_key);
+    match (existing_idx, next_val) {
+        (Some(idx), Some(v)) => {
+            entries[idx].1 = v.to_string();
+        }
+        (Some(idx), None) => {
+            entries.remove(idx);
+        }
+        (None, Some(v)) => {
+            entries.push((clean_key.to_string(), v.to_string()));
+        }
+        (None, None) => {
+            return raw.to_string();
+        }
+    }
+
+    if entries.is_empty() {
+        return if had_fm {
+            body.trim_start_matches(['\r', '\n']).to_string()
+        } else {
+            raw.to_string()
+        };
+    }
+
+    let mut out = String::from("---\n");
+    for (k, v) in &entries {
+        out.push_str(k);
+        out.push_str(": ");
+        out.push_str(&format_yaml_value(v));
+        out.push('\n');
+    }
+    out.push_str("---\n");
+    if !body.is_empty() {
+        if !body.starts_with('\n') && !body.starts_with("\r\n") {
+            out.push('\n');
+        }
+        out.push_str(body);
+    }
+    out
+}
+
+fn is_markdown_file_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".md") || lower.ends_with(".markdown")
+}
+
+fn collect_vault_folders_recursive(dir: &Path, out: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut subdirs: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok())
+        .filter_map(|entry| {
+            let p = entry.path();
+            if !p.is_dir() {
+                return None;
+            }
+            let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if name.starts_with('.') || name.eq_ignore_ascii_case("anexos") {
+                return None;
+            }
+            Some(p)
+        })
+        .collect();
+    subdirs.sort();
+    for sub in subdirs {
+        out.push(sub.to_string_lossy().to_string());
+        collect_vault_folders_recursive(&sub, out);
+    }
+}
+
+#[tauri::command]
+fn list_vault_folders(root_path: String) -> Result<Vec<String>, String> {
+    let root = PathBuf::from(root_path.trim());
+    if !root.is_dir() {
+        return Err("Pasta do cofre não encontrada.".to_string());
+    }
+    let mut folders = vec![root.to_string_lossy().to_string()];
+    collect_vault_folders_recursive(&root, &mut folders);
+    Ok(folders)
+}
+
+#[tauri::command]
+fn query_folder_database(folder_path: String) -> Result<Vec<DatabaseRow>, String> {
+    let dir = PathBuf::from(folder_path.trim());
+    if !dir.is_dir() {
+        return Err("Pasta selecionada não encontrada.".to_string());
+    }
+
+    let entries = fs::read_dir(&dir).map_err(|e| format!("Falha ao ler pasta: {e}"))?;
+    let mut rows = Vec::new();
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_string();
+        if name.starts_with('.') || !is_markdown_file_name(&name) {
+            continue;
+        }
+
+        let content = fs::read_to_string(&path).unwrap_or_default();
+        let (_, fm_entries, _) = split_frontmatter(&content);
+        let mut properties: HashMap<String, String> = HashMap::new();
+        for (k, v) in fm_entries {
+            properties.insert(k, v);
+        }
+
+        let title = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&name)
+            .to_string();
+
+        let modified_at = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+
+        rows.push(DatabaseRow {
+            path: path.to_string_lossy().to_string(),
+            name,
+            title,
+            properties,
+            modified_at,
+        });
+    }
+
+    rows.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+    Ok(rows)
+}
+
+#[tauri::command]
+fn update_note_frontmatter(
+    index_state: State<'_, VaultIndexState>,
+    file_path: String,
+    key: String,
+    value: Option<String>,
+) -> Result<(), String> {
+    let target = PathBuf::from(file_path.trim());
+    if !target.is_file() {
+        return Err("Arquivo da nota não encontrado.".to_string());
+    }
+    let current = fs::read_to_string(&target)
+        .map_err(|e| format!("Falha ao ler nota: {e}"))?;
+    let updated = upsert_frontmatter_key_in_content(&current, &key, value.as_deref());
+
+    let tmp_name = format!(
+        ".{}.tmp",
+        target
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("note")
+    );
+    let tmp_path = target.with_file_name(tmp_name);
+    fs::write(&tmp_path, updated).map_err(|e| format!("Falha ao gravar arquivo temporário: {e}"))?;
+    fs::rename(&tmp_path, &target).map_err(|e| format!("Falha ao salvar frontmatter: {e}"))?;
+    invalidate_vault_index(&index_state);
+    Ok(())
+}
+
+#[tauri::command]
+fn create_database_note(
+    index_state: State<'_, VaultIndexState>,
+    folder_path: String,
+    title: String,
+    initial_props: HashMap<String, String>,
+) -> Result<FilePayload, String> {
+    let dir = PathBuf::from(folder_path.trim());
+    if !dir.is_dir() {
+        return Err("Pasta do banco de dados não encontrada.".to_string());
+    }
+
+    let clean_title = sanitize_entry_name(&title);
+    let base_title = if clean_title.is_empty() {
+        "Nova nota".to_string()
+    } else {
+        clean_title
+    };
+
+    let mut counter: usize = 1;
+    let target = loop {
+        let candidate_name = if counter == 1 {
+            format!("{base_title}.md")
+        } else {
+            format!("{base_title} {counter}.md")
+        };
+        let candidate = dir.join(&candidate_name);
+        if !candidate.exists() {
+            break candidate;
+        }
+        counter += 1;
+    };
+
+    let stem = target
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(&base_title)
+        .to_string();
+
+    let mut prop_pairs: Vec<(String, String)> = initial_props
+        .into_iter()
+        .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        .filter(|(k, v)| !k.is_empty() && !v.is_empty())
+        .collect();
+    prop_pairs.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut content = String::new();
+    if !prop_pairs.is_empty() {
+        content.push_str("---\n");
+        for (k, v) in &prop_pairs {
+            content.push_str(k);
+            content.push_str(": ");
+            content.push_str(&format_yaml_value(v));
+            content.push('\n');
+        }
+        content.push_str("---\n\n");
+    }
+    content.push_str(&format!("# {stem}\n\n"));
+
+    fs::write(&target, &content).map_err(|e| format!("Erro ao criar nota do banco: {e}"))?;
+    invalidate_vault_index(&index_state);
+
+    Ok(FilePayload {
+        path: target.to_string_lossy().to_string(),
+        name: file_name_from_path(&target),
+        content,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_path = std::env::args().nth(1);
@@ -1721,6 +2064,10 @@ pub fn run() {
             fetch_link_preview,
             open_external_url,
             send_task_to_daijiro_tasks,
+            query_folder_database,
+            update_note_frontmatter,
+            create_database_note,
+            list_vault_folders,
             toggle_fullscreen,
             set_fullscreen,
             load_preferences,
@@ -1880,6 +2227,56 @@ mod tests {
         assert_eq!(parsed.tasks[1].text, "Enviar rascunho");
         assert!(parsed.tasks[1].source_path.is_none());
         assert!(!file.with_extension("json.tmp").exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn frontmatter_upsert_preserves_body_and_handles_remove() {
+        let plain = "# Título\n\nCorpo com **Markdown** intacto.\n";
+        let with_fm = upsert_frontmatter_key_in_content(plain, "status", Some("Em andamento"));
+        assert!(with_fm.starts_with("---\nstatus: Em andamento\n---\n\n# Título"));
+
+        let with_two = upsert_frontmatter_key_in_content(&with_fm, "data", Some("2026-12-18"));
+        let updated = upsert_frontmatter_key_in_content(&with_two, "status", Some("Concluído: ok"));
+        let (has_fm, entries, body) = split_frontmatter(&updated);
+        assert!(has_fm);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0], ("status".to_string(), "Concluído: ok".to_string()));
+        assert_eq!(entries[1], ("data".to_string(), "2026-12-18".to_string()));
+        assert_eq!(body.trim_start_matches('\n'), plain.trim_start_matches('\n'));
+
+        let removed_one = upsert_frontmatter_key_in_content(&updated, "status", None);
+        let removed_all = upsert_frontmatter_key_in_content(&removed_one, "data", Some(""));
+        assert_eq!(removed_all, plain);
+    }
+
+    #[test]
+    fn query_folder_database_reads_notes_and_ignores_hidden_or_anexos() {
+        let mut dir = std::env::temp_dir();
+        dir.push(format!("daijiro_ink_db_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("anexos")).unwrap();
+        fs::create_dir_all(dir.join(".obsidian")).unwrap();
+
+        fs::write(
+            dir.join("Nota A.md"),
+            "---\nstatus: Ideia\nfeito: false\n---\n\n# Nota A\n",
+        )
+        .unwrap();
+        fs::write(dir.join("Nota B.md"), "# Sem frontmatter\n").unwrap();
+        fs::write(dir.join(".oculta.md"), "---\nstatus: Oculto\n---\n").unwrap();
+
+        let rows = query_folder_database(dir.to_string_lossy().to_string()).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].title, "Nota A");
+        assert_eq!(rows[0].properties.get("status").map(String::as_str), Some("Ideia"));
+        assert_eq!(rows[0].properties.get("feito").map(String::as_str), Some("false"));
+        assert_eq!(rows[1].title, "Nota B");
+        assert!(rows[1].properties.is_empty());
+
+        let folders = list_vault_folders(dir.to_string_lossy().to_string()).unwrap();
+        assert_eq!(folders.len(), 1);
 
         let _ = fs::remove_dir_all(&dir);
     }

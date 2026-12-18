@@ -23,6 +23,8 @@ import {
 } from "./tiptap-extensions.js";
 import { attachSlashAndWikilinkMenu } from "./slash-menu.js";
 import { attachBlockDragController } from "./block-drag.js";
+import { attachTableControls } from "./table-controls.js";
+import { FolderDatabase } from "./folder-database.js";
 
 export function createEditor(hostEl, callbacks = {}) {
   let hemingwayEnabled = false;
@@ -55,6 +57,7 @@ export function createEditor(hostEl, callbacks = {}) {
 
   let slashMenu = null;
   let blockDrag = null;
+  let tableControls = null;
 
   function centerActiveBlockIfTypewriter() {
     if (!typewriterEnabled || isRawMode) return;
@@ -206,6 +209,18 @@ export function createEditor(hostEl, callbacks = {}) {
         fetchLinkPreview: callbacks.fetchLinkPreview || null,
         onOpenExternalUrl: callbacks.onOpenExternalUrl || null,
       }),
+      FolderDatabase.configure({
+        getVaultPath: callbacks.getVaultPath || (() => null),
+        listVaultFolders: callbacks.listVaultFolders || null,
+        queryFolderDatabase: callbacks.queryFolderDatabase || null,
+        updateNoteFrontmatter: callbacks.updateNoteFrontmatter || null,
+        createDatabaseNote: callbacks.createDatabaseNote || null,
+        onOpenNotePath: callbacks.onOpenNotePath || null,
+        showInputDialog: callbacks.showInputDialog || null,
+        showConfirmDialog: callbacks.showConfirmDialog || null,
+        onVaultChanged: callbacks.onVaultChanged || null,
+        onToast: callbacks.onToast || null,
+      }),
       DaijiroBehavior.configure({
         isHemingway: () => hemingwayEnabled,
         onBlock: () => callbacks.onBlock?.(),
@@ -271,6 +286,11 @@ export function createEditor(hostEl, callbacks = {}) {
   blockDrag = attachBlockDragController(paneEl, editor, {
     isRawMode: () => isRawMode,
     onSendBlockToTasks: callbacks.onSendBlockToTasks,
+  });
+
+  // Attach polished TipTap Simple Table Controls
+  tableControls = attachTableControls(paneEl, editor, {
+    isRawMode: () => isRawMode,
   });
 
   // Pointer selection guard so bubble menu doesn't flicker mid-drag
@@ -375,6 +395,7 @@ export function createEditor(hostEl, callbacks = {}) {
       }
       slashMenu?.close();
       blockDrag?.hide();
+      tableControls?.hide();
       emitFormatState();
     },
 
@@ -412,6 +433,7 @@ export function createEditor(hostEl, callbacks = {}) {
       isRawMode = next;
       slashMenu?.close();
       blockDrag?.hide();
+      tableControls?.hide();
       callbacks.onSelectionChange?.(null);
 
       if (isRawMode) {
@@ -439,6 +461,7 @@ export function createEditor(hostEl, callbacks = {}) {
     closeOverlayMenus() {
       slashMenu?.close();
       blockDrag?.hide();
+      tableControls?.hide();
       emitFormatState();
     },
 
@@ -582,6 +605,18 @@ export function createEditor(hostEl, callbacks = {}) {
         return;
       }
       editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+    },
+
+    insertFolderDatabase() {
+      if (isRawMode) {
+        const tpl = '\n<div data-type="folder-database" data-config="{}"></div>\n';
+        const pos = rawTextarea.selectionStart;
+        rawTextarea.setRangeText(tpl, pos, rawTextarea.selectionEnd, "end");
+        rawTextarea.focus();
+        callbacks.onDocChange?.(rawTextarea.value);
+        return;
+      }
+      editor.chain().focus().insertContent({ type: "folderDatabase" }).run();
     },
 
     insertColumnsTemplate(count = 2) {

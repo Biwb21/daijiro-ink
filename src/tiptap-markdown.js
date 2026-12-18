@@ -382,7 +382,14 @@ export function markdownToHtml(md, opts = {}) {
       continue;
     }
 
-    // 9. Standalone URL -> Bookmark Link Card
+    // 9. Folder Database block (<div data-type="folder-database" data-config="..."></div>)
+    if (/^\s*<div\b[^>]*data-type=["']folder-database["'][^>]*>\s*<\/div>\s*$/i.test(line)) {
+      out.push(line.trim());
+      i += 1;
+      continue;
+    }
+
+    // 10. Standalone URL -> Bookmark Link Card
     const urlMatch = /^\s*(https?:\/\/\S+)\s*$/.exec(line);
     if (urlMatch) {
       const url = urlMatch[1];
@@ -391,12 +398,12 @@ export function markdownToHtml(md, opts = {}) {
       continue;
     }
 
-    // 10. Paragraph (collect contiguous plain text lines until blank line or block starter)
+    // 11. Paragraph (collect contiguous plain text lines until blank line or block starter)
     const paraLines = [];
     while (
       i < lines.length &&
       lines[i].trim() &&
-      !/^\s*<div\b[^>]*data-type=["']column-list["']/i.test(lines[i]) &&
+      !/^\s*<div\b[^>]*data-type=["'](?:column-list|folder-database)["']/i.test(lines[i]) &&
       !/^\s*```/.test(lines[i]) &&
       !/^#{1,6}\s+/.test(lines[i]) &&
       !/^\s*(?:---+|___+|\*\*\*+)\s*$/.test(lines[i]) &&
@@ -509,6 +516,12 @@ function serializeBlocks(parentNode, indent = "") {
     if (type === "linkCard") {
       const url = node.attrs?.url || "";
       if (url) blocks.push(url);
+      return;
+    }
+
+    if (type === "folderDatabase") {
+      const cfgJson = JSON.stringify(node.attrs?.config || {});
+      blocks.push(`<div data-type="folder-database" data-config="${escapeAttr(cfgJson)}"></div>`);
       return;
     }
 

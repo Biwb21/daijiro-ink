@@ -5,7 +5,8 @@ const SLASH_ITEMS = [
   { id: "h2", icon: "H2", label: "Título 2", detail: "## Subtítulo" },
   { id: "task", icon: "☑", label: "Checklist", detail: "- [ ] Tarefa" },
   { id: "callout", icon: "◈", label: "Bloco de Destaque", detail: "> [!nota] Callout" },
-  { id: "table", icon: "▦", label: "Tabela", detail: "Grade 2×3" },
+  { id: "table", icon: "▦", label: "Tabela", detail: "Grade 3×3" },
+  { id: "database", icon: "▤", label: "Banco de Dados de Pasta", detail: "Tabela / Kanban das notas da pasta" },
   { id: "code", icon: "<>", label: "Bloco de Código", detail: "```código```" },
   { id: "columns", icon: "▥", label: "2 Colunas", detail: "Blocos lado a lado" },
   { id: "image", icon: "Img", label: "Imagem", detail: "Importar imagem do cofre" },
@@ -76,6 +77,13 @@ export function attachSlashAndWikilinkMenu(editor, options = {}) {
         break;
       case "table":
         editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+        break;
+      case "database":
+        editor
+          .chain()
+          .focus()
+          .insertContent({ type: "folderDatabase" })
+          .run();
         break;
       case "code":
         editor.chain().focus().toggleCodeBlock().run();

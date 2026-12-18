@@ -434,6 +434,12 @@
                     <path d="M2.2 6.5h11.6M2.2 10h11.6M7.5 6.5v7"/>
                   </svg>
                 </button>
+                <button type="button" class="tb-btn" data-tb="database" title="Inserir Banco de Dados de Pasta (/database)" aria-label="Banco de Dados de Pasta">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <ellipse cx="8" cy="4.2" rx="5" ry="1.8"/>
+                    <path d="M3 4.2v7.6c0 1 2.2 1.8 5 1.8s5-.8 5-1.8V4.2M3 8c0 1 2.2 1.8 5 1.8s5-.8 5-1.8"/>
+                  </svg>
+                </button>
                 <button type="button" class="tb-btn" data-tb="wikilink" title="Linkar nota ([[ )" aria-label="Linkar nota">
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M5.5 3H3v10h2.5M10.5 3H13v10h-2.5M6.5 8h3"/>
@@ -455,16 +461,40 @@
             </div>
 
             <div id="note-title-wrap" class="note-title-wrap">
-              <input
-                id="note-title-input"
-                class="note-title-input"
-                type="text"
-                value="Sem título"
-                placeholder="Sem título"
-                autocomplete="off"
-                spellcheck="false"
-                aria-label="Título da nota"
-              />
+              <div class="note-title-inner">
+                <input
+                  id="note-title-input"
+                  class="note-title-input"
+                  type="text"
+                  value="Sem título"
+                  placeholder="Sem título"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-label="Título da nota"
+                />
+                <button
+                  id="btn-add-first-prop"
+                  type="button"
+                  class="note-add-prop-btn"
+                  title="Adicionar propriedade YAML (frontmatter)"
+                >
+                  + Prop
+                </button>
+              </div>
+            </div>
+
+            <div id="note-properties-panel" class="note-properties-panel hidden" aria-label="Propriedades da nota">
+              <div class="note-props-inner">
+                <div class="note-props-header">
+                  <button id="btn-props-toggle" type="button" class="note-props-toggle" aria-expanded="true">
+                    <span class="note-props-chevron">▾</span>
+                    <span>Propriedades</span>
+                    <span id="props-count-badge" class="note-props-count">0</span>
+                  </button>
+                  <button id="btn-prop-add" type="button" class="note-props-add-btn">+ Propriedade</button>
+                </div>
+                <div id="note-props-list" class="note-props-list"></div>
+              </div>
             </div>
 
             <div id="editor-host" class="editor-host"></div>

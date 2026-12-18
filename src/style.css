@@ -3272,3 +3272,783 @@ body.theme-paper .daijiro-lc-act-btn.active {
   background: var(--cream);
   color: var(--bg-deep);
 }
+
+/* ---------- Inline Note Title + Add Property Trigger ---------- */
+.note-title-inner {
+  width: 100%;
+  max-width: var(--measure);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.note-title-inner .note-title-input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  max-width: none;
+}
+
+.note-add-prop-btn {
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-pixel-accent);
+  font-size: 11.5px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms ease, background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.note-title-wrap:hover .note-add-prop-btn,
+.note-title-wrap:focus-within .note-add-prop-btn {
+  opacity: 1;
+}
+
+.note-add-prop-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-medium);
+  color: var(--cream-bright);
+}
+
+.note-add-prop-btn.hidden,
+.note-properties-panel.hidden,
+.note-props-list.hidden {
+  display: none !important;
+}
+
+/* ---------- Collapsible YAML Frontmatter Properties Panel ---------- */
+.note-properties-panel {
+  padding: 2px clamp(20px, 4.5vw, 48px) 8px clamp(20px, 4.5vw, 48px);
+  flex-shrink: 0;
+  background: var(--bg-deep);
+}
+
+body.focus-mode-on .note-properties-panel,
+body.focus-mode-on .note-add-prop-btn {
+  display: none !important;
+}
+
+.note-props-inner {
+  width: 100%;
+  max-width: var(--measure);
+  margin: 0 auto;
+  background: #1b1b1e;
+  border: 1px solid #2c2c32;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.note-props-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.note-props-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--cream-soft);
+  font-family: var(--font-pixel-accent);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.note-props-toggle:hover {
+  color: var(--cream-bright);
+  background: rgba(230, 223, 209, 0.06);
+}
+
+.note-props-count {
+  font-family: var(--font-mono-body);
+  font-size: 10.5px;
+  color: var(--muted);
+  padding: 0 5px;
+  border-radius: 99px;
+  border: 1px solid var(--border-subtle);
+}
+
+.note-props-add-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-pixel-accent);
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.note-props-add-btn:hover {
+  background: rgba(230, 223, 209, 0.1);
+  color: var(--cream-bright);
+  border-color: var(--border-subtle);
+}
+
+.note-props-list {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(230, 223, 209, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.note-prop-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 160px) minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 8px;
+}
+
+.note-prop-key,
+.note-prop-val {
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cream);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.note-prop-key {
+  font-family: var(--font-mono-body);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.note-prop-key:hover,
+.note-prop-val:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.note-prop-key:focus,
+.note-prop-val:focus {
+  background: var(--bg-surface);
+  border-color: rgba(230, 223, 209, 0.34);
+  color: var(--cream-bright);
+}
+
+.note-prop-check-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px;
+  height: 26px;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  color: var(--cream-soft);
+  cursor: pointer;
+}
+
+.note-prop-check-wrap input[type="checkbox"] {
+  accent-color: var(--cream);
+  cursor: pointer;
+}
+
+.note-prop-del {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.45;
+  font-size: 14px;
+}
+
+.note-prop-row:hover .note-prop-del {
+  opacity: 1;
+}
+
+.note-prop-del:hover {
+  background: rgba(230, 120, 110, 0.16);
+  color: #f39b8e;
+}
+
+/* ---------- Folder Database (/database — Notion + Obsidian Bases style) ---------- */
+.daijiro-db-block {
+  margin: 14px 0;
+  background: #1b1b1e;
+  border: 1px solid #2c2c32;
+  border-radius: 10px;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--font-ui);
+}
+
+.daijiro-db-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  background: #17171a;
+  border-bottom: 1px solid #2c2c32;
+}
+
+.daijiro-db-head-left,
+.daijiro-db-head-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.daijiro-db-select,
+.daijiro-db-search,
+.daijiro-db-btn {
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(230, 223, 209, 0.18);
+  background: #212126;
+  color: var(--cream);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  outline: none;
+}
+
+.daijiro-db-folder-sel {
+  font-family: var(--font-pixel-accent);
+  font-size: 12.5px;
+  color: var(--cream-bright);
+  max-width: 190px;
+}
+
+.daijiro-db-search {
+  width: 132px;
+}
+
+.daijiro-db-search:focus,
+.daijiro-db-select:focus {
+  border-color: rgba(230, 223, 209, 0.44);
+}
+
+.daijiro-db-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: #141416;
+  border: 1px solid #2c2c32;
+}
+
+.daijiro-db-seg-btn {
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-pixel-accent);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.daijiro-db-seg-btn.active {
+  background: var(--cream);
+  color: #151518;
+  font-weight: 600;
+}
+
+.daijiro-db-btn {
+  cursor: pointer;
+  font-family: var(--font-pixel-accent);
+  font-size: 12px;
+}
+
+.daijiro-db-btn:hover {
+  background: #292930;
+  border-color: rgba(230, 223, 209, 0.36);
+  color: var(--cream-bright);
+}
+
+.daijiro-db-btn.primary {
+  background: var(--cream);
+  color: #151518;
+  border-color: var(--cream);
+  font-weight: 600;
+}
+
+.daijiro-db-col-form {
+  padding: 8px 12px;
+  background: #161619;
+  border-bottom: 1px solid #2c2c32;
+}
+
+.daijiro-db-col-form.hidden {
+  display: none !important;
+}
+
+.daijiro-db-col-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.daijiro-db-cf-name,
+.daijiro-db-cf-type,
+.daijiro-db-cf-opts {
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(230, 223, 209, 0.24);
+  background: #202025;
+  color: var(--cream-bright);
+  font-size: 12px;
+  outline: none;
+}
+
+.daijiro-db-cf-opts.hidden {
+  display: none !important;
+}
+
+.daijiro-db-table-wrap {
+  overflow-x: auto;
+}
+
+.daijiro-db-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  font-size: 12.5px !important;
+}
+
+.daijiro-db-table th,
+.daijiro-db-table td {
+  border: 0 !important;
+  border-bottom: 1px solid #27272d !important;
+  border-right: 1px solid #27272d !important;
+  padding: 0 !important;
+  vertical-align: middle !important;
+}
+
+.daijiro-db-table th:last-child,
+.daijiro-db-table td:last-child {
+  border-right: 0 !important;
+}
+
+.daijiro-db-table th {
+  background: #18181b !important;
+}
+
+.daijiro-db-th-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 0;
+}
+
+.daijiro-db-th-btn {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--cream-soft);
+  font-family: var(--font-pixel-accent);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.daijiro-db-th-btn:hover {
+  color: var(--cream-bright);
+}
+
+.daijiro-db-th-del {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.daijiro-db-table th:hover .daijiro-db-th-del {
+  opacity: 1;
+}
+
+.daijiro-db-th-del:hover {
+  background: rgba(230, 120, 110, 0.16);
+  color: #f39b8e;
+}
+
+.daijiro-db-title-cell {
+  min-width: 170px;
+}
+
+.daijiro-db-title-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+}
+
+.daijiro-db-row-title {
+  color: var(--cream-bright);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.daijiro-db-row-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.daijiro-db-open-btn {
+  flex-shrink: 0;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(230, 223, 209, 0.28);
+  background: #232329;
+  color: var(--cream-soft);
+  font-family: var(--font-pixel-accent);
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, background 120ms ease;
+}
+
+.daijiro-db-table tr:hover .daijiro-db-open-btn {
+  opacity: 1;
+}
+
+.daijiro-db-open-btn:hover {
+  background: var(--cream);
+  color: #151518;
+}
+
+.daijiro-db-cell-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--cream);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.daijiro-db-cell-input:focus {
+  background: rgba(230, 223, 209, 0.06);
+  color: var(--cream-bright);
+}
+
+.daijiro-db-cell-input.is-date {
+  color-scheme: dark;
+  font-family: var(--font-mono-body);
+  font-size: 11.5px;
+}
+
+.daijiro-db-pill-select {
+  margin: 4px 8px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(230, 223, 209, 0.22);
+  background: #26262c;
+  color: var(--cream-bright);
+  font-family: var(--font-pixel-accent);
+  font-size: 11.5px;
+  cursor: pointer;
+  outline: none;
+}
+
+.daijiro-db-pill-select.is-empty {
+  color: var(--muted);
+  background: transparent;
+  border-style: dashed;
+}
+
+.daijiro-db-pill-select.is-compact {
+  margin: 0;
+  height: 22px;
+  font-size: 11px;
+}
+
+.daijiro-db-check-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  cursor: pointer;
+}
+
+.daijiro-db-check {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--cream);
+  cursor: pointer;
+}
+
+.daijiro-db-empty-cell,
+.daijiro-db-state-msg {
+  padding: 18px 14px !important;
+  text-align: center !important;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.daijiro-db-state-msg.is-error {
+  color: #f39b8e;
+}
+
+.daijiro-db-footer {
+  padding: 6px 10px;
+  background: #18181c;
+}
+
+.daijiro-db-new-btn {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px dashed rgba(230, 223, 209, 0.24);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-pixel-accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.daijiro-db-new-btn:hover {
+  color: var(--cream-bright);
+  border-color: rgba(230, 223, 209, 0.45);
+  background: rgba(230, 223, 209, 0.06);
+}
+
+.daijiro-db-new-btn.is-lane {
+  width: 100%;
+  margin-top: 6px;
+}
+
+/* Kanban View inside FolderDatabase */
+.daijiro-db-kanban {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  overflow-x: auto;
+  align-items: flex-start;
+}
+
+.daijiro-db-lane {
+  flex: 1 0 195px;
+  min-width: 195px;
+  max-width: 260px;
+  background: #161619;
+  border: 1px solid #28282f;
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.daijiro-db-lane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 8px;
+  border-bottom: 1px solid #26262c;
+  margin-bottom: 8px;
+}
+
+.daijiro-db-lane-title {
+  font-family: var(--font-pixel-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cream-bright);
+}
+
+.daijiro-db-lane-count {
+  font-family: var(--font-mono-body);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.daijiro-db-lane-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.daijiro-db-card {
+  background: #1f1f24;
+  border: 1px solid #2d2d35;
+  border-radius: 7px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: border-color 140ms ease;
+}
+
+.daijiro-db-card:hover {
+  border-color: rgba(230, 223, 209, 0.36);
+}
+
+.daijiro-db-card-title {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--cream-bright);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.daijiro-db-card-title:hover {
+  text-decoration: underline;
+}
+
+.daijiro-db-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.daijiro-db-card-tag {
+  font-family: var(--font-mono-body);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #27272e;
+  color: var(--cream-soft);
+}
+
+/* ---------- Phase 3: Polished TipTap Simple Table Controls ---------- */
+.table-ctrl-bar {
+  position: fixed;
+  z-index: 82;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 7px;
+  background: #1b1b1e;
+  border: 1px solid rgba(230, 223, 209, 0.36);
+  box-shadow: var(--shadow-popover);
+}
+
+.table-ctrl-bar.hidden,
+.table-edge-add.hidden {
+  display: none !important;
+}
+
+.table-ctrl-btn {
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cream-soft);
+  font-family: var(--font-pixel-accent);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.table-ctrl-btn:hover {
+  background: rgba(230, 223, 209, 0.14);
+  color: var(--cream-bright);
+}
+
+.table-ctrl-btn.danger:hover {
+  background: #472420;
+  color: #ffdcd6;
+}
+
+.table-edge-add {
+  position: fixed;
+  z-index: 82;
+  width: 26px;
+  height: 26px;
+  border-radius: 99px;
+  border: 1px solid rgba(230, 223, 209, 0.34);
+  background: #1b1b1e;
+  color: var(--cream-soft);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
+}
+
+.table-edge-add:hover {
+  background: var(--cream);
+  color: #151518;
+  border-color: var(--cream);
+}
+
+/* Light / Paper Theme overrides for Properties, Database, and Table Controls */
+body.theme-paper .note-props-inner,
+body.theme-paper .daijiro-db-block,
+body.theme-paper .table-ctrl-bar,
+body.theme-paper .table-edge-add {
+  background: var(--bg-card);
+  border-color: var(--border-medium);
+}
+
+body.theme-paper .daijiro-db-header,
+body.theme-paper .daijiro-db-col-form,
+body.theme-paper .daijiro-db-footer,
+body.theme-paper .daijiro-db-table th {
+  background: var(--bg-surface) !important;
+  border-color: var(--border-subtle) !important;
+}
+
+body.theme-paper .daijiro-db-select,
+body.theme-paper .daijiro-db-search,
+body.theme-paper .daijiro-db-btn,
+body.theme-paper .daijiro-db-seg,
+body.theme-paper .daijiro-db-lane,
+body.theme-paper .daijiro-db-card,
+body.theme-paper .daijiro-db-pill-select,
+body.theme-paper .daijiro-db-open-btn {
+  background: var(--bg-deep);
+  border-color: var(--border-medium);
+  color: var(--cream-bright);
+}
+
+body.theme-paper .daijiro-db-seg-btn.active,
+body.theme-paper .daijiro-db-btn.primary {
+  background: var(--cream);
+  color: var(--bg-deep);
+}
+
+body.theme-paper .daijiro-db-cell-input.is-date {
+  color-scheme: light;
+}
