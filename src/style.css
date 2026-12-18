@@ -1,6 +1,7 @@
 /* Daijiro Ink v0.6.0 — Conforto, Legibilidade & Companheiro Vivo Daijiro */
 
 :root {
+  color-scheme: dark;
   /* Tema Carvão (Escuro aconchegante, contraste confortável) */
   --bg-deep: #151518;
   --bg-surface: #1b1b1f;
@@ -59,6 +60,7 @@ body.width-wide {
 
 /* Tema Papel (Claro suave estilo E-Ink para leitura diurna sem cansaço) */
 body.theme-paper {
+  color-scheme: light;
   --bg-deep: #f5f0e6;
   --bg-surface: #eee8dc;
   --bg-card: #ebe4d6;
@@ -179,6 +181,7 @@ body.font-pressstart {
 
 html,
 body {
+  color-scheme: dark;
   height: 100%;
   background: var(--bg-deep);
   color: var(--cream);
@@ -189,6 +192,33 @@ body {
   overflow: hidden;
   user-select: none;
   transition: background-color 220ms ease, color 220ms ease;
+}
+
+select {
+  color-scheme: dark;
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: #222227;
+  color: #e6dfd1;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23e6dfd1' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 10px 6px;
+  cursor: pointer;
+}
+
+select:hover {
+  border-color: var(--border-cream);
+  color: var(--cream-bright);
+}
+
+select option,
+select optgroup {
+  background-color: #1b1b1e;
+  color: #e6dfd1;
 }
 
 .app-shell {
@@ -3518,19 +3548,35 @@ body.focus-mode-on .note-add-prop-btn {
 .daijiro-db-btn {
   height: 27px;
   padding: 0 9px;
-  border-radius: 6px;
-  border: 1px solid rgba(230, 223, 209, 0.18);
-  background: #212126;
-  color: var(--cream);
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background-color: #222227;
+  color: #e6dfd1;
   font-family: var(--font-ui);
   font-size: 12px;
   outline: none;
 }
 
+.daijiro-db-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23e6dfd1' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 10px 6px;
+  cursor: pointer;
+}
+
+.daijiro-db-select:hover {
+  border-color: var(--border-cream);
+  color: var(--cream-bright);
+}
+
 .daijiro-db-folder-sel {
   font-family: var(--font-pixel-accent);
   font-size: 12.5px;
-  color: var(--cream-bright);
+  color: #e6dfd1;
   max-width: 190px;
 }
 
@@ -3610,12 +3656,23 @@ body.focus-mode-on .note-add-prop-btn {
 .daijiro-db-cf-opts {
   height: 27px;
   padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid rgba(230, 223, 209, 0.24);
-  background: #202025;
-  color: var(--cream-bright);
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background-color: #222227;
+  color: #e6dfd1;
   font-size: 12px;
   outline: none;
+}
+
+.daijiro-db-cf-type {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 26px;
+}
+
+.daijiro-db-cf-type:hover {
+  border-color: var(--border-cream);
+  color: var(--cream-bright);
 }
 
 .daijiro-db-cf-opts.hidden {
@@ -3774,26 +3831,40 @@ body.focus-mode-on .note-add-prop-btn {
 .daijiro-db-pill-select {
   margin: 4px 8px;
   height: 24px;
-  padding: 0 8px;
+  padding: 0 26px 0 10px;
   border-radius: 99px;
-  border: 1px solid rgba(230, 223, 209, 0.22);
-  background: #26262c;
-  color: var(--cream-bright);
+  border: 1px solid rgba(230, 223, 209, 0.26);
+  background-color: rgba(230, 223, 209, 0.12);
+  color: #e6dfd1;
   font-family: var(--font-pixel-accent);
   font-size: 11.5px;
   cursor: pointer;
   outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23e6dfd1' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 10px 6px;
+}
+
+.daijiro-db-pill-select:hover {
+  border-color: var(--border-cream);
+  color: var(--cream-bright);
+  background-color: rgba(230, 223, 209, 0.18);
 }
 
 .daijiro-db-pill-select.is-empty {
-  color: var(--muted);
-  background: transparent;
+  color: #a8a092;
+  background-color: #222227;
+  border-color: var(--border-subtle);
   border-style: dashed;
 }
 
 .daijiro-db-pill-select.is-compact {
   margin: 0;
   height: 22px;
+  padding: 0 26px 0 9px;
   font-size: 11px;
 }
 
@@ -4030,15 +4101,30 @@ body.theme-paper .daijiro-db-table th {
   border-color: var(--border-subtle) !important;
 }
 
+body.theme-paper select,
 body.theme-paper .daijiro-db-select,
+body.theme-paper .daijiro-db-cf-type,
+body.theme-paper .daijiro-db-pill-select {
+  color-scheme: light;
+  background-color: var(--bg-deep);
+  border-color: var(--border-medium);
+  color: var(--cream-bright);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23292520' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+body.theme-paper select option,
+body.theme-paper select optgroup {
+  background-color: var(--bg-deep);
+  color: var(--cream-bright);
+}
+
 body.theme-paper .daijiro-db-search,
 body.theme-paper .daijiro-db-btn,
 body.theme-paper .daijiro-db-seg,
 body.theme-paper .daijiro-db-lane,
 body.theme-paper .daijiro-db-card,
-body.theme-paper .daijiro-db-pill-select,
 body.theme-paper .daijiro-db-open-btn {
-  background: var(--bg-deep);
+  background-color: var(--bg-deep);
   border-color: var(--border-medium);
   color: var(--cream-bright);
 }
