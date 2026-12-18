@@ -6,6 +6,7 @@ import { DaijiroGraph } from "./graph.js";
 import { DaijiroPomodoro } from "./pomodoro.js";
 import { createEditor } from "./editor.js";
 import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.js";
+import { createDatabaseEngine } from "./database-engine.js";
 
 (() => {
   const isTauri = Boolean(window.__TAURI__ && window.__TAURI__.core);
@@ -315,6 +316,8 @@ import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.js";
     });
   }
 
+  const databaseEngine = createDatabaseEngine({ invoke });
+
   const cmEditor = createEditor(editorHost, {
     onDocChange(text) {
       state.dirty = true;
@@ -370,6 +373,9 @@ import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.js";
     onRequestImage() {
       handleToolbarAction("image");
     },
+    onRequestDatabase() {
+      handleToolbarAction("database");
+    },
     onRequestLinkUrl(defaultValue) {
       return showInputDialog({
         title: "Inserir link",
@@ -378,34 +384,63 @@ import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.js";
         confirmLabel: "Aplicar",
       });
     },
+    databaseEngine,
     getVaultPath: () => state.vault_path,
-    listVaultFolders: (rootPath) =>
-      invoke ? invoke("list_vault_folders", { rootPath }) : Promise.resolve([]),
-    queryFolderDatabase: (folderPath) =>
-      invoke ? invoke("query_folder_database", { folderPath }) : Promise.resolve([]),
-    async updateNoteFrontmatter(filePath, key, value) {
-      if (!invoke) return;
-      await invoke("update_note_frontmatter", { filePath, key, value });
-      if (state.path === filePath) {
-        const cleanVal = value === null || value === undefined ? "" : String(value).trim();
-        const idx = state.frontmatter.findIndex((p) => p.key === key);
-        if (cleanVal) {
-          if (idx >= 0) state.frontmatter[idx].value = cleanVal;
-          else state.frontmatter.push({ key, value: cleanVal });
-        } else if (idx >= 0) {
-          state.frontmatter.splice(idx, 1);
+    getCurrentOpenNotePath: () => state.path,
+    onOpenNotePath: (filePath) => openVaultNotePath(filePath),
+    async onRenameNotePath(notePath, nextName) {
+      if (!invoke || !state.vault_path) return null;
+      const clean = sanitizeFileName(nextName);
+      if (!clean) return null;
+      if (state.dirty && state.path === notePath) {
+        await saveDocument(false, true);
+      }
+      try {
+        const res = await invoke("rename_vault_entry", {
+          vaultPath: state.vault_path,
+          oldPath: notePath,
+          newName: clean,
+        });
+        if (state.path === res.old_path) {
+          state.path = res.new_path;
+          state.name = res.new_name;
+          if (noteTitleInput) noteTitleInput.value = stripNoteExtension(state.name);
+          clearLocalDraft();
+          updateTitle();
+          persistPrefsNow();
         }
-        renderPropertiesPanel();
+        await refreshVault(false);
+        return res;
+      } catch (err) {
+        showToast(String(err));
+        return null;
       }
     },
-    createDatabaseNote: (folderPath, title, initialProps) =>
-      invoke
-        ? invoke("create_database_note", { folderPath, title, initialProps })
-        : Promise.resolve(null),
-    onOpenNotePath: (filePath) => openVaultNotePath(filePath),
+    async onDeleteNotePath(notePath) {
+      if (!invoke || !state.vault_path || !notePath) return false;
+      try {
+        await invoke("delete_vault_entry", {
+          vaultPath: state.vault_path,
+          targetPath: notePath,
+        });
+        if (state.path === notePath) {
+          state.path = null;
+          state.dirty = true;
+          updateTitle();
+          persistPrefsNow();
+        }
+        await refreshVault(false);
+        showToast("Arquivo .md excluído");
+        return true;
+      } catch (err) {
+        showToast(String(err));
+        return false;
+      }
+    },
     showInputDialog,
     showConfirmDialog,
-    onVaultChanged: () => refreshVault(),
+    showChoiceDialog,
+    onVaultChanged: () => refreshVault(false),
     onToast: showToast,
   });
 
@@ -559,6 +594,155 @@ import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.js";
 
   function showConfirmDialog(opts) {
     return openDaijiroDialog({ ...opts, mode: "confirm" });
+  }
+
+  function showChoiceDialog({ title = "", message = "", choices = [] }) {
+    closeAllMenus();
+    hideSelectionMenu();
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      overlay.className = "daijiro-dialog-overlay";
+      const card = document.createElement("div");
+      card.className = "daijiro-dialog-card";
+
+      const h3 = document.createElement("h3");
+      h3.className = "daijiro-dialog-title";
+      h3.textContent = title;
+      card.appendChild(h3);
+
+      if (message) {
+        const p = document.createElement("p");
+        p.className = "daijiro-dialog-message";
+        p.textContent = message;
+        card.appendChild(p);
+      }
+
+      const list = document.createElement("div");
+      list.className = "db-choice-list";
+      const finish = (val) => {
+        document.removeEventListener("keydown", onEsc, true);
+        overlay.remove();
+        resolve(val);
+      };
+      const onEsc = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(null);
+        }
+      };
+
+      choices.forEach((ch) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `daijiro-dialog-btn ${ch.danger ? "danger" : "primary"}`;
+        b.textContent = ch.label;
+        b.addEventListener("click", () => finish(ch.id));
+        list.appendChild(b);
+      });
+
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "daijiro-dialog-btn";
+      cancel.textContent = "Cancelar";
+      cancel.addEventListener("click", () => finish(null));
+      list.appendChild(cancel);
+
+      card.appendChild(list);
+      overlay.appendChild(card);
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) finish(null);
+      });
+      document.addEventListener("keydown", onEsc, true);
+      document.body.appendChild(overlay);
+    });
+  }
+
+  function showDatabaseTemplateDialog() {
+    closeAllMenus();
+    hideSelectionMenu();
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      overlay.className = "daijiro-dialog-overlay";
+      const card = document.createElement("div");
+      card.className = "daijiro-dialog-card db-tpl-card";
+
+      const h3 = document.createElement("h3");
+      h3.className = "daijiro-dialog-title";
+      h3.textContent = "Novo Banco de Dados";
+      card.appendChild(h3);
+
+      const p = document.createElement("p");
+      p.className = "daijiro-dialog-message";
+      p.textContent = "Escolha um modelo inicial. Você poderá alterar colunas e fontes a qualquer momento.";
+      card.appendChild(p);
+
+      const grid = document.createElement("div");
+      grid.className = "db-tpl-grid";
+
+      const finish = (tpl) => {
+        document.removeEventListener("keydown", onEsc, true);
+        overlay.remove();
+        resolve(tpl);
+      };
+      const onEsc = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(null);
+        }
+      };
+
+      const templates = [
+        {
+          id: "blank",
+          title: "Em branco",
+          desc: "Apenas coluna Nome (+ Coluna livre)",
+        },
+        {
+          id: "notes",
+          title: "Notas",
+          desc: "Nome, Categoria, Tags, Data, Link",
+        },
+        {
+          id: "tasks",
+          title: "Tarefas",
+          desc: "Nome, Feito, Status, Prazo",
+        },
+      ];
+
+      templates.forEach((t) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "db-tpl-option";
+        const st = document.createElement("strong");
+        st.textContent = t.title;
+        const sm = document.createElement("span");
+        sm.textContent = t.desc;
+        btn.appendChild(st);
+        btn.appendChild(sm);
+        btn.addEventListener("click", () => finish(t.id));
+        grid.appendChild(btn);
+      });
+
+      const acts = document.createElement("div");
+      acts.className = "daijiro-dialog-actions";
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "daijiro-dialog-btn";
+      cancel.textContent = "Cancelar";
+      cancel.addEventListener("click", () => finish(null));
+      acts.appendChild(cancel);
+
+      card.appendChild(grid);
+      card.appendChild(acts);
+      overlay.appendChild(card);
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) finish(null);
+      });
+      document.addEventListener("keydown", onEsc, true);
+      document.body.appendChild(overlay);
+    });
   }
 
   // ---------- Toast & Save Indicator ----------
@@ -2637,9 +2821,23 @@ import { parseFrontmatter, serializeFrontmatter } from "./frontmatter.js";
       case "table":
         cmEditor.insertTableTemplate();
         break;
-      case "database":
-        cmEditor.insertFolderDatabase();
+      case "database": {
+        if (!invoke || !state.vault_path) {
+          showToast("Abra uma pasta do cofre em Pastas para criar um banco de dados");
+          return;
+        }
+        const tpl = await showDatabaseTemplateDialog();
+        if (!tpl) return;
+        try {
+          const createdDb = await databaseEngine.createDatabase(state.vault_path, tpl);
+          if (createdDb && createdDb.id) {
+            cmEditor.insertDatabaseBlock(createdDb.id);
+          }
+        } catch (err) {
+          showToast(String(err));
+        }
         break;
+      }
       case "wikilink":
         cmEditor.insertWikilinkTrigger();
         break;

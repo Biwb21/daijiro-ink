@@ -24,7 +24,7 @@ import {
 import { attachSlashAndWikilinkMenu } from "./slash-menu.js";
 import { attachBlockDragController } from "./block-drag.js";
 import { attachTableControls } from "./table-controls.js";
-import { FolderDatabase } from "./folder-database.js";
+import { DaijiroDatabase } from "./database-block.js";
 
 export function createEditor(hostEl, callbacks = {}) {
   let hemingwayEnabled = false;
@@ -209,16 +209,18 @@ export function createEditor(hostEl, callbacks = {}) {
         fetchLinkPreview: callbacks.fetchLinkPreview || null,
         onOpenExternalUrl: callbacks.onOpenExternalUrl || null,
       }),
-      FolderDatabase.configure({
+      DaijiroDatabase.configure({
+        engine: callbacks.databaseEngine || null,
         getVaultPath: callbacks.getVaultPath || (() => null),
-        listVaultFolders: callbacks.listVaultFolders || null,
-        queryFolderDatabase: callbacks.queryFolderDatabase || null,
-        updateNoteFrontmatter: callbacks.updateNoteFrontmatter || null,
-        createDatabaseNote: callbacks.createDatabaseNote || null,
+        getCurrentOpenNotePath: callbacks.getCurrentOpenNotePath || (() => null),
         onOpenNotePath: callbacks.onOpenNotePath || null,
+        onRenameNotePath: callbacks.onRenameNotePath || null,
+        onDeleteNotePath: callbacks.onDeleteNotePath || null,
+        onOpenExternalUrl: callbacks.onOpenExternalUrl || null,
+        onVaultChanged: callbacks.onVaultChanged || null,
         showInputDialog: callbacks.showInputDialog || null,
         showConfirmDialog: callbacks.showConfirmDialog || null,
-        onVaultChanged: callbacks.onVaultChanged || null,
+        showChoiceDialog: callbacks.showChoiceDialog || null,
         onToast: callbacks.onToast || null,
       }),
       DaijiroBehavior.configure({
@@ -279,6 +281,7 @@ export function createEditor(hostEl, callbacks = {}) {
     isRawMode: () => isRawMode,
     getVaultNoteCompletions: callbacks.getVaultNoteCompletions || (() => []),
     onInsertImage: () => callbacks.onRequestImage?.(),
+    onInsertDatabase: () => callbacks.onRequestDatabase?.(),
   });
 
   // Attach Notion-style ⋮⋮ Block Handle + Drag-and-Drop Columns
@@ -607,16 +610,21 @@ export function createEditor(hostEl, callbacks = {}) {
       editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
     },
 
-    insertFolderDatabase() {
+    insertDatabaseBlock(dbId) {
+      if (!dbId) return;
       if (isRawMode) {
-        const tpl = '\n<div data-type="folder-database" data-config="{}"></div>\n';
+        const tpl = `\n<div data-type="daijiro-database" data-db-id="${dbId}"></div>\n`;
         const pos = rawTextarea.selectionStart;
         rawTextarea.setRangeText(tpl, pos, rawTextarea.selectionEnd, "end");
         rawTextarea.focus();
         callbacks.onDocChange?.(rawTextarea.value);
         return;
       }
-      editor.chain().focus().insertContent({ type: "folderDatabase" }).run();
+      editor
+        .chain()
+        .focus()
+        .insertContent({ type: "daijiroDatabase", attrs: { dbId } })
+        .run();
     },
 
     insertColumnsTemplate(count = 2) {

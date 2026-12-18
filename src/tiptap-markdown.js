@@ -382,8 +382,8 @@ export function markdownToHtml(md, opts = {}) {
       continue;
     }
 
-    // 9. Folder Database block (<div data-type="folder-database" data-config="..."></div>)
-    if (/^\s*<div\b[^>]*data-type=["']folder-database["'][^>]*>\s*<\/div>\s*$/i.test(line)) {
+    // 9. Local-First Database Reference (<div data-type="daijiro-database" data-db-id="..."></div>)
+    if (/^\s*<div\b[^>]*data-type=["']daijiro-database["'][^>]*>\s*<\/div>\s*$/i.test(line)) {
       out.push(line.trim());
       i += 1;
       continue;
@@ -403,7 +403,7 @@ export function markdownToHtml(md, opts = {}) {
     while (
       i < lines.length &&
       lines[i].trim() &&
-      !/^\s*<div\b[^>]*data-type=["'](?:column-list|folder-database)["']/i.test(lines[i]) &&
+      !/^\s*<div\b[^>]*data-type=["'](?:column-list|daijiro-database)["']/i.test(lines[i]) &&
       !/^\s*```/.test(lines[i]) &&
       !/^#{1,6}\s+/.test(lines[i]) &&
       !/^\s*(?:---+|___+|\*\*\*+)\s*$/.test(lines[i]) &&
@@ -519,9 +519,11 @@ function serializeBlocks(parentNode, indent = "") {
       return;
     }
 
-    if (type === "folderDatabase") {
-      const cfgJson = JSON.stringify(node.attrs?.config || {});
-      blocks.push(`<div data-type="folder-database" data-config="${escapeAttr(cfgJson)}"></div>`);
+    if (type === "daijiroDatabase") {
+      const dbId = (node.attrs && node.attrs.dbId) || "";
+      if (dbId) {
+        blocks.push(`<div data-type="daijiro-database" data-db-id="${escapeAttr(dbId)}"></div>`);
+      }
       return;
     }
 
